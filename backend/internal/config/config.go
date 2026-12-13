@@ -18,6 +18,8 @@ type Config struct {
 	PersonaTemplateID string
 	ResendAPIKey      string
 	ResendFromEmail   string
+	BrevoAPIKey       string
+	BrevoFromEmail    string
 	FrontendURL       string
 	CronSecret        string
 }
@@ -66,6 +68,8 @@ func Load() (*Config, error) {
 		PersonaTemplateID: os.Getenv("PERSONA_TEMPLATE_ID"),
 		ResendAPIKey:      os.Getenv("RESEND_API_KEY"),
 		ResendFromEmail:   fromEmail,
+		BrevoAPIKey:       os.Getenv("BREVO_API_KEY"),
+		BrevoFromEmail:    os.Getenv("BREVO_FROM_EMAIL"),
 		FrontendURL:       frontendURL,
 		CronSecret:        os.Getenv("CRON_SECRET"),
 	}, nil

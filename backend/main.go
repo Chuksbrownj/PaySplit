@@ -13,6 +13,7 @@ import (
 	"paysplit-backend/internal/core"
 	"paysplit-backend/internal/database"
 	"paysplit-backend/internal/handlers"
+	"paysplit-backend/internal/ports"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
@@ -72,7 +73,11 @@ func main() {
 	log.Println("Connected to Supabase PostgreSQL and verified schema migrations")
 
 	router := adapters.NewProviderRouter(cfg)
-	emailAdapter := notifications.NewResendEmailAdapter(cfg.ResendAPIKey, cfg.ResendFromEmail)
+	var emailAdapter ports.EmailProvider = notifications.NewResendEmailAdapter(cfg.ResendAPIKey, cfg.ResendFromEmail)
+	if cfg.BrevoAPIKey != "" {
+		emailAdapter = notifications.NewBrevoEmailAdapter(cfg.BrevoAPIKey, cfg.BrevoFromEmail)
+		log.Println("Using Brevo transactional email adapter")
+	}
 
 	authService := core.NewAuthService(pool, cfg.JWTSecret)
 	kycService := core.NewKycService(pool, authService, router, router, emailAdapter)

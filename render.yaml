@@ -30,6 +30,10 @@ services:
         sync: false
       - key: RESEND_FROM_EMAIL
         value: PaySplit <onboarding@resend.dev>
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_FROM_EMAIL
+        sync: false
       - key: FRONTEND_URL
         sync: false
       - key: CRON_SECRET
