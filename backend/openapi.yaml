@@ -1,0 +1,302 @@
+openapi: 3.0.3
+info:
+  title: PaySplit API
+  version: 1.2.0
+  description: Automated salary splitting backend with regional KYC adapters, Paystack virtual accounts & transfers, and double-entry ledger.
+servers:
+  - url: http://localhost:8080
+    description: Local Go API
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+paths:
+  /health:
+    get:
+      summary: Service and PostgreSQL health check
+      responses:
+        '200':
+          description: Healthy
+  /api/auth/register:
+    post:
+      summary: Register a new customer account
+      responses:
+        '201':
+          description: Registration created and 6-digit code issued
+  /api/auth/verify-email:
+    post:
+      summary: Verify email address with 6-digit code
+      responses:
+        '200':
+          description: Verified and JWT returned
+  /api/auth/resend-verification:
+    post:
+      summary: Rate-limited email verification code resend
+      responses:
+        '200':
+          description: Verification resent if applicable
+  /api/auth/login:
+    post:
+      summary: Sign in with email and password
+      responses:
+        '200':
+          description: JWT and profile returned
+  /api/auth/forgot-password:
+    post:
+      summary: Request 6-digit password reset code
+      responses:
+        '200':
+          description: Reset code sent if account exists
+  /api/auth/reset-password:
+    post:
+      summary: Reset password with 6-digit code
+      responses:
+        '200':
+          description: Password reset succeeded
+  /api/auth/me:
+    get:
+      security: [{ BearerAuth: [] }]
+      summary: Get current authenticated profile
+      responses:
+        '200':
+          description: User profile
+  /api/profile:
+    put:
+      security: [{ BearerAuth: [] }]
+      summary: Update country, phone number, expected salary day, and timezone
+      responses:
+        '200':
+          description: Profile updated
+  /api/profile/notifications:
+    put:
+      security: [{ BearerAuth: [] }]
+      summary: Update email notification preferences
+      responses:
+        '200':
+          description: Preferences updated
+  /api/profile/export:
+    get:
+      security: [{ BearerAuth: [] }]
+      summary: Export personal profile, wallets, beneficiaries, rules, and transactions as JSON
+      responses:
+        '200':
+          description: Data bundle
+  /api/kyc/status:
+    get:
+      security: [{ BearerAuth: [] }]
+      summary: Get normalized KYC verification status and dedicated salary account
+      responses:
+        '200':
+          description: KYC overview
+  /api/kyc/verify:
+    post:
+      security: [{ BearerAuth: [] }]
+      summary: Submit regional KYC (Dojah NIN/BVN+liveness for NG, Persona inquiry for international)
+      responses:
+        '200':
+          description: Verification result
+  /api/kyc/sync:
+    post:
+      security: [{ BearerAuth: [] }]
+      summary: Refresh KYC status from regional provider
+      responses:
+        '200':
+          description: Updated KYC status
+  /api/salary-account/provision:
+    post:
+      security: [{ BearerAuth: [] }]
+      summary: Provision dedicated virtual collection account (KYC approved required)
+      responses:
+        '200':
+          description: Provisioned account details
+  /api/wallets:
+    get:
+      security: [{ BearerAuth: [] }]
+      summary: List user purpose wallets with derived ledger balances
+      responses:
+        '200':
+          description: Wallet list
+    post:
+      security: [{ BearerAuth: [] }]
+      summary: Create a purpose wallet
+      responses:
+        '201':
+          description: Wallet created
+  /api/wallets/{id}:
+    get:
+      security: [{ BearerAuth: [] }]
+      summary: Get wallet details, progress, linked rule, and totals
+      responses:
+        '200':
+          description: Wallet detail
+    put:
+      security: [{ BearerAuth: [] }]
+      summary: Update wallet details or target amount
+      responses:
+        '200':
+          description: Wallet updated
+    delete:
+      security: [{ BearerAuth: [] }]
+      summary: Delete zero-balance wallet
+      responses:
+        '200':
+          description: Wallet deleted
+  /api/wallets/{id}/move-to-salary:
+    post:
+      security: [{ BearerAuth: [] }]
+      summary: Move funds from a wallet back to the salary collection account
+      responses:
+        '200':
+          description: Internal ledger movement recorded
+  /api/banks:
+    get:
+      security: [{ BearerAuth: [] }]
+      summary: List Nigerian banks from Paystack
+      responses:
+        '200':
+          description: Bank list
+  /api/banks/resolve:
+    post:
+      security: [{ BearerAuth: [] }]
+      summary: Resolve bank account holder name via Paystack
+      responses:
+        '200':
+          description: Account name resolved
+  /api/beneficiaries:
+    get:
+      security: [{ BearerAuth: [] }]
+      summary: List saved beneficiaries with masked account numbers
+      responses:
+        '200':
+          description: Beneficiary list
+    post:
+      security: [{ BearerAuth: [] }]
+      summary: Create beneficiary and register Paystack transfer recipient
+      responses:
+        '201':
+          description: Beneficiary created
+  /api/rules:
+    get:
+      security: [{ BearerAuth: [] }]
+      summary: List split rules sorted by priority and creation time
+      responses:
+        '200':
+          description: Split rules list
+    post:
+      security: [{ BearerAuth: [] }]
+      summary: Create split rule (1 rule max per destination; KYC required to activate)
+      responses:
+        '201':
+          description: Split rule created
+  /api/dashboard:
+    get:
+      security: [{ BearerAuth: [] }]
+      summary: Aggregated dashboard balances, expected salary date, wallets, and recent activity
+      responses:
+        '200':
+          description: Dashboard summary
+  /api/splits/preview:
+    get:
+      security: [{ BearerAuth: [] }]
+      summary: Preview Run Now allocation breakdown without mutating balances
+      responses:
+        '200':
+          description: Deterministic split plan
+  /api/splits/run-now:
+    post:
+      security: [{ BearerAuth: [] }]
+      summary: Execute active rules manually against unallocated salary balance
+      responses:
+        '200':
+          description: Split execution outcome
+  /api/splits:
+    get:
+      security: [{ BearerAuth: [] }]
+      summary: List past split executions
+      responses:
+        '200':
+          description: Execution list
+  /api/splits/{id}:
+    get:
+      security: [{ BearerAuth: [] }]
+      summary: Get per-rule breakdown for a split execution
+      responses:
+        '200':
+          description: Execution detail
+  /api/transactions:
+    get:
+      security: [{ BearerAuth: [] }]
+      summary: Filterable and searchable double-entry transaction history
+      responses:
+        '200':
+          description: Transaction list
+  /api/transactions/{id}/receipt:
+    get:
+      security: [{ BearerAuth: [] }]
+      summary: Download official PDF receipt for a transaction
+      responses:
+        '200':
+          description: PDF binary
+  /api/statements/csv:
+    get:
+      security: [{ BearerAuth: [] }]
+      summary: Download CSV statement for optional date range
+      responses:
+        '200':
+          description: CSV file
+  /api/statements/pdf:
+    get:
+      security: [{ BearerAuth: [] }]
+      summary: Download PDF statement reconciled with ledger records
+      responses:
+        '200':
+          description: PDF binary
+  /api/transfers/{id}/reconcile:
+    post:
+      security: [{ BearerAuth: [] }]
+      summary: Reconcile transfer status with Paystack
+      responses:
+        '200':
+          description: Reconciled status
+  /api/transfers/{id}/retry:
+    post:
+      security: [{ BearerAuth: [] }]
+      summary: Reconcile first and safely retry failed beneficiary transfer
+      responses:
+        '200':
+          description: Updated transfer status
+  /api/admin/overview:
+    get:
+      security: [{ BearerAuth: [] }]
+      summary: Admin platform KPIs (admin role required)
+      responses:
+        '200':
+          description: Admin metrics
+  /api/admin/users:
+    get:
+      security: [{ BearerAuth: [] }]
+      summary: Search registered customers and pay-in eligibility
+      responses:
+        '200':
+          description: Admin user list
+  /api/admin/pay-ins:
+    post:
+      security: [{ BearerAuth: [] }]
+      summary: Initiate sandbox salary pay-in to a verified user and execute split
+      responses:
+        '201':
+          description: Split execution result
+  /api/webhooks/paystack:
+    post:
+      summary: Paystack HMAC-SHA512 signed webhook listener
+      responses:
+        '200':
+          description: Event processed
+  /api/webhooks/persona:
+    post:
+      summary: Persona inquiry status webhook listener
+      responses:
+        '200':
+          description: Event processed

@@ -1,0 +1,474 @@
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, Play, Search } from 'lucide-react';
+import { AppLayout } from '../components/Layout';
+import { AlertBanner, Card, EmptyState, LoadingState, Modal, StatusBadge } from '../components/UI';
+import { apiRequest } from '../lib/api';
+import { formatBps, formatDate, formatDateTime, formatNaira, nairaToKobo } from '../lib/format';
+import type { AdminOverview, AdminSalaryTxItem, AdminUserDetail, AdminUserListItem, SplitExecution } from '../types/api';
+import { SettingsPage } from './SettingsPage';
+
+export function AdminOverviewPage() {
+  const [overview, setOverview] = useState<AdminOverview | null>(null);
+  const [users, setUsers] = useState<AdminUserListItem[]>([]);
+  const [salaryTxs, setSalaryTxs] = useState<AdminSalaryTxItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    Promise.all([
+      apiRequest<AdminOverview>('/api/admin/overview'),
+      apiRequest<{ users: AdminUserListItem[] }>('/api/admin/users'),
+      apiRequest<{ salary_transactions: AdminSalaryTxItem[] }>('/api/admin/salary-transactions'),
+    ])
+      .then(([ov, uRes, txRes]) => {
+        setOverview(ov);
+        setUsers((uRes.users || []).slice(0, 5));
+        setSalaryTxs((txRes.salary_transactions || []).slice(0, 5));
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load admin overview'))
+      .finally(() => setLoading(false));
+  }, []);
+
+  if (loading) {
+    return (
+      <AppLayout title="Admin Overview">
+        <LoadingState message="Loading platform metrics..." />
+      </AppLayout>
+    );
+  }
+
+  return (
+    <AppLayout title="Admin Overview">
+      <div className="space-y-6">
+        {error && <AlertBanner variant="error" message={error} />}
+
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <Card>
+            <p className="text-xs font-medium text-[#727A90]">Total Users</p>
+            <p className="mt-2 text-3xl font-bold text-[#171918]">{overview?.total_users ?? 0}</p>
+            <Link to="/admin/users" className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#33A7F5] hover:underline">
+              Browse all <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </Card>
+          <Card>
+            <p className="text-xs font-medium text-[#727A90]">Verified Users</p>
+            <p className="mt-2 text-3xl font-bold text-[#0F9523]">{overview?.verified_users ?? 0}</p>
+            <p className="mt-3 text-xs text-[#727A90]">Eligible for salary collection</p>
+          </Card>
+          <Card>
+            <p className="text-xs font-medium text-[#727A90]">Unverified / Pending</p>
+            <p className="mt-2 text-3xl font-bold text-[#C86609]">{overview?.unverified_users ?? 0}</p>
+            <p className="mt-3 text-xs text-[#727A90]">Awaiting KYC completion</p>
+          </Card>
+          <Card>
+            <p className="text-xs font-medium text-[#727A90]">Total Salary Paid</p>
+            <p className="mt-2 text-2xl font-bold text-[#171918]">{formatNaira(overview?.total_confirmed_salary_kobo)}</p>
+            <p className="mt-3 text-xs text-[#727A90]">
+              Sandbox Test Runs: {formatNaira(overview?.total_test_salary_kobo)}
+            </p>
+          </Card>
+        </div>
+
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card>
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-base font-semibold">Recent Users</h2>
+              <Link to="/admin/users" className="text-xs font-semibold text-[#33A7F5] hover:underline">
+                View Full List
+              </Link>
+            </div>
+            {users.length === 0 ? (
+              <p className="py-8 text-center text-sm text-[#727A90]">No registered customers yet.</p>
+            ) : (
+              <div className="space-y-3">
+                {users.map((u) => (
+                  <div key={u.id} className="flex items-center justify-between border-b border-[#F1F1F1] pb-2.5 last:border-0">
+                    <div>
+                      <p className="text-sm font-semibold">{u.first_name} {u.last_name}</p>
+                      <p className="text-xs text-[#727A90]">{u.email} · Joined {formatDate(u.created_at)}</p>
+                    </div>
+                    <StatusBadge status={u.kyc_status} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card>
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-base font-semibold">Recent Salary Payments</h2>
+              <Link to="/admin/transactions" className="text-xs font-semibold text-[#33A7F5] hover:underline">
+                View Full Ledger
+              </Link>
+            </div>
+            {salaryTxs.length === 0 ? (
+              <p className="py-8 text-center text-sm text-[#727A90]">No salary payments recorded yet.</p>
+            ) : (
+              <div className="space-y-3">
+                {salaryTxs.map((tx) => (
+                  <div key={tx.id} className="flex items-center justify-between border-b border-[#F1F1F1] pb-2.5 last:border-0">
+                    <div>
+                      <p className="text-sm font-semibold">{tx.user_name}</p>
+                      <p className="font-mono text-xs text-[#727A90]">{tx.provider_reference}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-sm font-bold">{formatNaira(tx.amount_kobo)}</p>
+                      <StatusBadge status={tx.split_status || tx.status} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+      </div>
+    </AppLayout>
+  );
+}
+
+export function AdminUsersPage() {
+  const [users, setUsers] = useState<AdminUserListItem[]>([]);
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const [detail, setDetail] = useState<AdminUserDetail | null>(null);
+  const [payInAmount, setPayInAmount] = useState('600000');
+  const [payInRunning, setPayInRunning] = useState(false);
+  const [payInResult, setPayInResult] = useState<SplitExecution | null>(null);
+
+  const loadUsers = async (q = '') => {
+    try {
+      const res = await apiRequest<{ users: AdminUserListItem[] }>(`/api/admin/users?q=${encodeURIComponent(q)}`);
+      setUsers(res.users || []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load users');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadUsers();
+  }, []);
+
+  const openUserDetail = async (id: string) => {
+    setError('');
+    setPayInResult(null);
+    try {
+      const res = await apiRequest<AdminUserDetail>(`/api/admin/users/${id}`);
+      setDetail(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load user details');
+    }
+  };
+
+  const handleTestPayIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detail) return;
+    const kobo = nairaToKobo(payInAmount);
+    if (!kobo) {
+      setError('Enter a valid positive Naira amount.');
+      return;
+    }
+    setError('');
+    setPayInRunning(true);
+    try {
+      const res = await apiRequest<{ execution: SplitExecution }>('/api/admin/pay-ins', {
+        method: 'POST',
+        body: JSON.stringify({ user_id: detail.profile.id, amount_kobo: kobo }),
+      });
+      setPayInResult(res.execution);
+      await openUserDetail(detail.profile.id);
+      setPayInResult(res.execution);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Test salary pay-in failed');
+    } finally {
+      setPayInRunning(false);
+    }
+  };
+
+  return (
+    <AppLayout title="Manage Users & Test Salary Pay-In">
+      <div className="space-y-6">
+        {error && <AlertBanner variant="error" message={error} />}
+
+        <Card>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base font-semibold">Registered Customers</h2>
+            <div className="flex items-center gap-2">
+              <div className="relative">
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-[#727A90]" />
+                <input
+                  aria-label="Search users"
+                  placeholder="Search by name or email..."
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    void loadUsers(e.target.value);
+                  }}
+                  className="rounded-xl border border-[#D0D5DD] py-2 pl-9 pr-3.5 text-xs focus:border-[#33A7F5] focus:outline-none"
+                />
+              </div>
+            </div>
+          </div>
+
+          {loading ? (
+            <LoadingState message="Loading users..." />
+          ) : users.length === 0 ? (
+            <EmptyState title="No users found" description="Try clearing your search filter." />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-[#E4E4E4] text-xs text-[#727A90]">
+                    <th className="py-2.5 pr-4">User</th>
+                    <th className="py-2.5 pr-4">Country</th>
+                    <th className="py-2.5 pr-4">KYC Status</th>
+                    <th className="py-2.5 pr-4">Pay-In Eligibility</th>
+                    <th className="py-2.5 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F1F1F1]">
+                  {users.map((u) => (
+                    <tr key={u.id}>
+                      <td className="py-3 pr-4">
+                        <p className="font-semibold">{u.first_name} {u.last_name}</p>
+                        <p className="text-xs text-[#727A90]">{u.email}</p>
+                      </td>
+                      <td className="py-3 pr-4 text-xs">{u.country_code}</td>
+                      <td className="py-3 pr-4"><StatusBadge status={u.kyc_status} /></td>
+                      <td className="py-3 pr-4 text-xs">
+                        {u.eligible_for_pay_in ? (
+                          <span className="font-semibold text-[#0F9523]">Eligible ({u.salary_account_number})</span>
+                        ) : (
+                          <span className="text-[#727A90]">{u.ineligible_reason}</span>
+                        )}
+                      </td>
+                      <td className="py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => void openUserDetail(u.id)}
+                          className="rounded-lg bg-[#EAF6FF] px-3 py-1.5 text-xs font-semibold text-[#17415D]"
+                        >
+                          Inspect / Pay-In
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      </div>
+
+      <Modal
+        open={Boolean(detail)}
+        onClose={() => setDetail(null)}
+        title={detail ? `${detail.profile.first_name} ${detail.profile.last_name}` : 'User Detail'}
+      >
+        {detail && (
+          <div className="space-y-4 text-sm">
+            <div className="rounded-xl bg-[#FAF9F6] p-4 space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold">{detail.profile.email}</span>
+                <StatusBadge status={detail.profile.kyc_status} />
+              </div>
+              <p className="text-xs text-[#727A90]">
+                Salary Account: {detail.salary_account ? `${detail.salary_account.virtual_account_number} (${detail.salary_account.virtual_bank_name}) · Bal: ${formatNaira(detail.salary_account.balance_kobo)}` : 'Not provisioned'}
+              </p>
+              <p className="text-xs text-[#727A90]">
+                Wallets: {detail.wallets.length} · Beneficiaries: {detail.beneficiaries.length} · Rules: {detail.split_rules.length}
+              </p>
+            </div>
+
+            {detail.split_rules.length > 0 && (
+              <div className="rounded-xl border border-[#E4E4E4] p-3">
+                <p className="mb-2 text-xs font-semibold text-[#727A90]">Configured Split Rules</p>
+                <div className="space-y-1.5 text-xs">
+                  {detail.split_rules.map((r) => (
+                    <div key={r.id} className="flex justify-between">
+                      <span>P{r.priority} · {r.name} ({r.destination_label})</span>
+                      <strong>
+                        {r.rule_type === 'fixed' ? formatNaira(r.fixed_amount_kobo) : formatBps(r.percentage_bps)} · {r.status}
+                      </strong>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {detail.profile.kyc_status === 'approved' && detail.salary_account ? (
+              <form onSubmit={handleTestPayIn} className="space-y-3 rounded-xl border border-[#BAE2FD] bg-[#EAF6FF]/50 p-4">
+                <p className="text-xs font-semibold text-[#17415D]">Initiate Sandbox Salary Pay-In</p>
+                <div className="flex gap-2">
+                  <input
+                    aria-label="Test salary amount in Naira"
+                    value={payInAmount}
+                    onChange={(e) => setPayInAmount(e.target.value)}
+                    placeholder="600000"
+                    className="flex-1 rounded-xl border border-[#D0D5DD] bg-white px-3 py-2 text-sm"
+                  />
+                  <button
+                    type="submit"
+                    disabled={payInRunning}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#33A7F5] px-4 py-2 text-xs font-semibold text-white"
+                  >
+                    <Play className="h-3.5 w-3.5" /> {payInRunning ? 'Running...' : 'Trigger Pay-In'}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <AlertBanner
+                variant="warning"
+                message="This user is ineligible for test pay-ins until KYC is approved and a salary account is provisioned."
+              />
+            )}
+
+            {payInResult && (
+              <div className="space-y-2 rounded-xl border border-[#CBE5D1] bg-[#EEF5F0] p-4 text-xs">
+                <div className="flex justify-between font-semibold text-[#0F6E1B]">
+                  <span>Test Run Result ({payInResult.status})</span>
+                  <span>Allocated {formatNaira(payInResult.total_allocated_kobo)}</span>
+                </div>
+                {payInResult.allocations?.map((a) => (
+                  <div key={a.id} className="flex justify-between">
+                    <span>{a.rule_name} → {a.destination_label}</span>
+                    <span>{formatNaira(a.allocated_amount_kobo)} ({a.status})</span>
+                  </div>
+                ))}
+                <p className="pt-1 font-medium">Remainder in salary account: {formatNaira(payInResult.remainder_kobo)}</p>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+    </AppLayout>
+  );
+}
+
+export function AdminTransactionsPage() {
+  const [txs, setTxs] = useState<AdminSalaryTxItem[]>([]);
+  const [testOnly, setTestOnly] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [selectedRun, setSelectedRun] = useState<SplitExecution | null>(null);
+
+  useEffect(() => {
+    setLoading(true);
+    const path = testOnly ? '/api/admin/pay-ins' : '/api/admin/salary-transactions';
+    apiRequest<{ salary_transactions?: AdminSalaryTxItem[]; runs?: AdminSalaryTxItem[] }>(path)
+      .then((res) => setTxs(res.salary_transactions || res.runs || []))
+      .finally(() => setLoading(false));
+  }, [testOnly]);
+
+  const inspectRun = async (cycleId: string) => {
+    const res = await apiRequest<{ execution: SplitExecution }>(`/api/admin/pay-ins/${cycleId}`);
+    setSelectedRun(res.execution);
+  };
+
+  return (
+    <AppLayout title="Platform Salary Ledger">
+      <div className="space-y-6">
+        <div className="inline-flex rounded-xl border border-[#E4E4E4] bg-white p-1">
+          <button
+            type="button"
+            onClick={() => setTestOnly(false)}
+            className={`rounded-lg px-4 py-2 text-xs font-semibold ${!testOnly ? 'bg-[#EAF6FF] text-[#17415D]' : 'text-[#555653]'}`}
+          >
+            All Salary Payments
+          </button>
+          <button
+            type="button"
+            onClick={() => setTestOnly(true)}
+            className={`rounded-lg px-4 py-2 text-xs font-semibold ${testOnly ? 'bg-[#EAF6FF] text-[#17415D]' : 'text-[#555653]'}`}
+          >
+            Admin Test Runs
+          </button>
+        </div>
+
+        <Card>
+          {loading ? (
+            <LoadingState message="Loading salary ledger..." />
+          ) : txs.length === 0 ? (
+            <EmptyState
+              title={testOnly ? 'No admin test runs yet' : 'No salary transactions yet'}
+              description="Initiate a test salary pay-in from Manage Users to inspect end-to-end splits."
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-[#E4E4E4] text-xs text-[#727A90]">
+                    <th className="py-2.5 pr-4">User</th>
+                    <th className="py-2.5 pr-4">Reference</th>
+                    <th className="py-2.5 pr-4">Environment</th>
+                    <th className="py-2.5 pr-4">Date</th>
+                    <th className="py-2.5 pr-4">Split Status</th>
+                    <th className="py-2.5 pr-4 text-right">Amount</th>
+                    <th className="py-2.5 text-right">Inspect</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F1F1F1]">
+                  {txs.map((tx) => (
+                    <tr key={tx.id}>
+                      <td className="py-3 pr-4">
+                        <p className="font-semibold">{tx.user_name}</p>
+                        <p className="text-xs text-[#727A90]">{tx.user_email}</p>
+                      </td>
+                      <td className="py-3 pr-4 font-mono text-xs">{tx.provider_reference}</td>
+                      <td className="py-3 pr-4 text-xs">{tx.is_test_run ? 'Admin Test' : 'Webhook Pay-In'}</td>
+                      <td className="py-3 pr-4 text-xs text-[#727A90]">{formatDateTime(tx.created_at)}</td>
+                      <td className="py-3 pr-4"><StatusBadge status={tx.split_status || tx.status} /></td>
+                      <td className="py-3 pr-4 text-right font-bold">{formatNaira(tx.amount_kobo)}</td>
+                      <td className="py-3 text-right">
+                        {tx.pay_cycle_id && (
+                          <button
+                            type="button"
+                            onClick={() => void inspectRun(tx.pay_cycle_id!)}
+                            className="text-xs font-semibold text-[#33A7F5] hover:underline"
+                          >
+                            Breakdown
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      </div>
+
+      <Modal open={Boolean(selectedRun)} onClose={() => setSelectedRun(null)} title="Pay-In Split Breakdown">
+        {selectedRun && (
+          <div className="space-y-3 text-sm">
+            <div className="rounded-xl bg-[#FAF9F6] p-4 space-y-1">
+              <p><strong>Submitted Salary:</strong> {formatNaira(selectedRun.total_income_kobo)}</p>
+              <p><strong>Allocated:</strong> {formatNaira(selectedRun.total_allocated_kobo)}</p>
+              <p><strong>Remaining:</strong> {formatNaira(selectedRun.remainder_kobo)}</p>
+            </div>
+            {selectedRun.allocations?.map((a) => (
+              <div key={a.id} className="flex items-center justify-between rounded-xl border border-[#E4E4E4] p-3 text-xs">
+                <div>
+                  <p className="font-semibold">{a.rule_name} → {a.destination_label}</p>
+                  {a.skip_or_fail_reason && <p className="text-[#C65948]">{a.skip_or_fail_reason}</p>}
+                </div>
+                <div className="text-right">
+                  <p className="font-bold">{formatNaira(a.allocated_amount_kobo)}</p>
+                  <StatusBadge status={a.status} />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Modal>
+    </AppLayout>
+  );
+}
+
+export function AdminSettingsPage() {
+  return <SettingsPage />;
+}

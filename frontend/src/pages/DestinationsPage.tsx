@@ -1,0 +1,649 @@
+import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ArrowRightLeft, Building2, Plus, Trash2, Users, Wallet as WalletIcon } from 'lucide-react';
+import { AppLayout } from '../components/Layout';
+import { AlertBanner, Card, EmptyState, LoadingState, Modal, StatusBadge } from '../components/UI';
+import { apiRequest } from '../lib/api';
+import { formatBps, formatDate, formatNaira, nairaToKobo } from '../lib/format';
+import type { Beneficiary, Wallet } from '../types/api';
+
+const WALLET_CATEGORIES = ['Savings', 'Emergency', 'Rent', 'Bills', 'Education', 'Travel', 'Investment', 'Other'];
+const BENEFICIARY_CATEGORIES = ['Family', 'Personal', 'Rent', 'Utilities', 'Education', 'Bills', 'Other'];
+
+export function DestinationsPage() {
+  const navigate = useNavigate();
+  const [tab, setTab] = useState<'wallets' | 'beneficiaries'>('wallets');
+  const [wallets, setWallets] = useState<Wallet[]>([]);
+  const [beneficiaries, setBeneficiaries] = useState<Beneficiary[]>([]);
+  const [banks, setBanks] = useState<Array<{ name: string; code: string }>>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  const [walletModalOpen, setWalletModalOpen] = useState(false);
+  const [wForm, setWForm] = useState({ name: '', category: 'Savings', target: '', description: '' });
+  const [selectedWallet, setSelectedWallet] = useState<Wallet | null>(null);
+  const [moveAmount, setMoveAmount] = useState('');
+
+  const [benModalOpen, setBenModalOpen] = useState(false);
+  const [bForm, setBForm] = useState({
+    name: '',
+    category: 'Family',
+    bank_code: '',
+    bank_name: '',
+    account_number: '',
+    account_name: '',
+    narration: '',
+  });
+  const [resolvingBank, setResolvingBank] = useState(false);
+  const [selectedBeneficiary, setSelectedBeneficiary] = useState<Beneficiary | null>(null);
+
+  const loadAll = async () => {
+    try {
+      const [wRes, bRes] = await Promise.all([
+        apiRequest<{ wallets: Wallet[] }>('/api/wallets'),
+        apiRequest<{ beneficiaries: Beneficiary[] }>('/api/beneficiaries'),
+      ]);
+      setWallets(wRes.wallets || []);
+      setBeneficiaries(bRes.beneficiaries || []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load destinations');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadAll();
+    apiRequest<{ banks: Array<{ name: string; code: string }> }>('/api/banks')
+      .then((res) => setBanks(res.banks || []))
+      .catch(() => {});
+  }, []);
+
+  const handleSaveWallet = async (goToRule: boolean) => {
+    setError('');
+    setSuccess('');
+    let targetKobo: number | null = null;
+    if (wForm.target.trim()) {
+      targetKobo = nairaToKobo(wForm.target);
+      if (!targetKobo) {
+        setError('Target amount must be a positive number.');
+        return;
+      }
+    }
+    try {
+      const res = await apiRequest<{ wallet: Wallet }>('/api/wallets', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: wForm.name,
+          category: wForm.category,
+          target_amount_kobo: targetKobo,
+          description: wForm.description || null,
+        }),
+      });
+      setWalletModalOpen(false);
+      setWForm({ name: '', category: 'Savings', target: '', description: '' });
+      await loadAll();
+      if (goToRule) {
+        navigate(`/split-rules?destType=wallet&destId=${res.wallet.id}`);
+      } else {
+        setSuccess(`Wallet "${res.wallet.name}" created.`);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create wallet');
+    }
+  };
+
+  const handleMoveToSalary = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedWallet) return;
+    const kobo = nairaToKobo(moveAmount);
+    if (!kobo) {
+      setError('Enter a valid positive amount.');
+      return;
+    }
+    setError('');
+    try {
+      await apiRequest(`/api/wallets/${selectedWallet.id}/move-to-salary`, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': crypto.randomUUID() },
+        body: JSON.stringify({ amount_kobo: kobo }),
+      });
+      setMoveAmount('');
+      const detail = await apiRequest<{ wallet: Wallet }>(`/api/wallets/${selectedWallet.id}`);
+      setSelectedWallet(detail.wallet);
+      await loadAll();
+      setSuccess('Funds moved back to your salary account.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Transfer to salary account failed');
+    }
+  };
+
+  const handleDeleteWallet = async (id: string) => {
+    setError('');
+    try {
+      await apiRequest(`/api/wallets/${id}`, { method: 'DELETE' });
+      setSelectedWallet(null);
+      await loadAll();
+      setSuccess('Wallet deleted.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete wallet');
+    }
+  };
+
+  const handleResolveBank = async () => {
+    if (!bForm.bank_code || bForm.account_number.length !== 10) {
+      setError('Select a bank and enter a 10-digit account number first.');
+      return;
+    }
+    setError('');
+    setResolvingBank(true);
+    try {
+      const res = await apiRequest<{ account_name: string }>('/api/banks/resolve', {
+        method: 'POST',
+        body: JSON.stringify({ bank_code: bForm.bank_code, account_number: bForm.account_number }),
+      });
+      setBForm((f) => ({ ...f, account_name: res.account_name }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not verify bank account');
+    } finally {
+      setResolvingBank(false);
+    }
+  };
+
+  const handleSaveBeneficiary = async (goToRule: boolean) => {
+    setError('');
+    setSuccess('');
+    try {
+      const res = await apiRequest<{ beneficiary: Beneficiary }>('/api/beneficiaries', {
+        method: 'POST',
+        body: JSON.stringify(bForm),
+      });
+      setBenModalOpen(false);
+      setBForm({ name: '', category: 'Family', bank_code: '', bank_name: '', account_number: '', account_name: '', narration: '' });
+      await loadAll();
+      if (goToRule) {
+        navigate(`/split-rules?destType=beneficiary&destId=${res.beneficiary.id}`);
+      } else {
+        setSuccess(`Beneficiary "${res.beneficiary.name}" saved.`);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save beneficiary');
+    }
+  };
+
+  const handleDeleteBeneficiary = async (id: string) => {
+    setError('');
+    try {
+      await apiRequest(`/api/beneficiaries/${id}`, { method: 'DELETE' });
+      setSelectedBeneficiary(null);
+      await loadAll();
+      setSuccess('Beneficiary removed (historical records preserved).');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not remove beneficiary');
+    }
+  };
+
+  if (loading) {
+    return (
+      <AppLayout title="Destinations">
+        <LoadingState message="Loading Wallets & Beneficiaries..." />
+      </AppLayout>
+    );
+  }
+
+  return (
+    <AppLayout title="Destinations">
+      <div className="space-y-6">
+        {error && <AlertBanner variant="error" message={error} />}
+        {success && <AlertBanner variant="success" message={success} />}
+
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="inline-flex rounded-xl border border-[#E4E4E4] bg-white p-1">
+            <button
+              type="button"
+              onClick={() => setTab('wallets')}
+              className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
+                tab === 'wallets' ? 'bg-[#EAF6FF] text-[#17415D] font-semibold' : 'text-[#555653]'
+              }`}
+            >
+              Wallets ({wallets.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('beneficiaries')}
+              className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
+                tab === 'beneficiaries' ? 'bg-[#EAF6FF] text-[#17415D] font-semibold' : 'text-[#555653]'
+              }`}
+            >
+              Beneficiaries ({beneficiaries.length})
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => (tab === 'wallets' ? setWalletModalOpen(true) : setBenModalOpen(true))}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#33A7F5] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#2393df]"
+          >
+            <Plus className="h-4 w-4" /> {tab === 'wallets' ? 'Create Wallet' : 'Add Beneficiary'}
+          </button>
+        </div>
+
+        {tab === 'wallets' ? (
+          wallets.length === 0 ? (
+            <EmptyState
+              title="No Wallets created yet"
+              description="Create a purpose wallet (Savings, Emergency, Rent, Bills) and optionally set a target amount."
+              icon={<WalletIcon className="h-5 w-5" />}
+              action={
+                <button
+                  type="button"
+                  onClick={() => setWalletModalOpen(true)}
+                  className="rounded-xl bg-[#33A7F5] px-4 py-2 text-xs font-semibold text-white"
+                >
+                  Create Your First Wallet
+                </button>
+              }
+            />
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {wallets.map((w) => (
+                <Card key={w.id} className="flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="rounded-full bg-[#FAF9F6] px-2.5 py-0.5 text-xs font-medium text-[#555653]">
+                        {w.category}
+                      </span>
+                      {w.linked_rule && <StatusBadge status={w.linked_rule.status} />}
+                    </div>
+                    <h3 className="mt-3 text-lg font-bold text-[#171918]">{w.name}</h3>
+                    <p className="mt-1 text-2xl font-bold text-[#171918]">{formatNaira(w.balance_kobo)}</p>
+                    {w.target_amount_kobo ? (
+                      <div className="mt-3">
+                        <div className="flex justify-between text-xs text-[#727A90]">
+                          <span>Target: {formatNaira(w.target_amount_kobo)}</span>
+                          <span>{w.progress_percent ?? 0}%</span>
+                        </div>
+                        <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#E4E4E4]">
+                          <div
+                            className="h-full rounded-full bg-[#33A7F5]"
+                            style={{ width: `${Math.min(w.progress_percent ?? 0, 100)}%` }}
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="mt-2 text-xs text-[#727A90]">No savings target set</p>
+                    )}
+                  </div>
+
+                  <div className="mt-5 flex items-center justify-between border-t border-[#F1F1F1] pt-3 text-xs">
+                    <span className="text-[#727A90]">Created {formatDate(w.created_at)}</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await apiRequest<{ wallet: Wallet }>(`/api/wallets/${w.id}`);
+                        setSelectedWallet(res.wallet);
+                      }}
+                      className="font-semibold text-[#33A7F5] hover:underline"
+                    >
+                      View wallet
+                    </button>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )
+        ) : beneficiaries.length === 0 ? (
+          <EmptyState
+            title="No Beneficiaries saved yet"
+            description="Save external recipients (family, rent, utilities) with verified Nigerian bank accounts to automate payouts."
+            icon={<Users className="h-5 w-5" />}
+            action={
+              <button
+                type="button"
+                onClick={() => setBenModalOpen(true)}
+                className="rounded-xl bg-[#33A7F5] px-4 py-2 text-xs font-semibold text-white"
+              >
+                Add Beneficiary
+              </button>
+            }
+          />
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {beneficiaries.map((b) => (
+              <Card key={b.id} className="flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="rounded-full bg-[#FAF9F6] px-2.5 py-0.5 text-xs font-medium text-[#555653]">
+                      {b.category}
+                    </span>
+                    {b.linked_rule && <StatusBadge status={b.linked_rule.status} />}
+                  </div>
+                  <h3 className="mt-3 text-lg font-bold text-[#171918]">{b.name}</h3>
+                  <p className="mt-1 flex items-center gap-1.5 text-sm text-[#555653]">
+                    <Building2 className="h-4 w-4" /> {b.bank_name}
+                  </p>
+                  <p className="mt-1 font-mono text-xs text-[#727A90]">
+                    {b.account_number_masked} · {b.account_name}
+                  </p>
+                </div>
+                <div className="mt-5 flex items-center justify-between border-t border-[#F1F1F1] pt-3 text-xs">
+                  <span className="text-[#727A90]">Added {formatDate(b.created_at)}</span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedBeneficiary(b)}
+                    className="font-semibold text-[#33A7F5] hover:underline"
+                  >
+                    View details
+                  </button>
+                </div>
+              </Card>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Create Wallet Modal */}
+      <Modal open={walletModalOpen} onClose={() => setWalletModalOpen(false)} title="Create New Wallet">
+        <div className="space-y-4">
+          <div>
+            <label htmlFor="w-name" className="mb-1 block text-xs font-medium">Wallet Name *</label>
+            <input
+              id="w-name"
+              required
+              placeholder="e.g. Emergency Buffer"
+              value={wForm.name}
+              onChange={(e) => setWForm({ ...wForm, name: e.target.value })}
+              className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm"
+            />
+          </div>
+          <div>
+            <label htmlFor="w-cat" className="mb-1 block text-xs font-medium">Category *</label>
+            <select
+              id="w-cat"
+              value={wForm.category}
+              onChange={(e) => setWForm({ ...wForm, category: e.target.value })}
+              className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3.5 py-2.5 text-sm"
+            >
+              {WALLET_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="w-target" className="mb-1 block text-xs font-medium">Optional Target Amount (₦)</label>
+            <input
+              id="w-target"
+              placeholder="e.g. 500000"
+              value={wForm.target}
+              onChange={(e) => setWForm({ ...wForm, target: e.target.value })}
+              className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm"
+            />
+            <p className="mt-1 text-[11px] text-[#727A90]">Informational progress tracking only — funds are never locked.</p>
+          </div>
+          <div>
+            <label htmlFor="w-desc" className="mb-1 block text-xs font-medium">Description (optional)</label>
+            <input
+              id="w-desc"
+              value={wForm.description}
+              onChange={(e) => setWForm({ ...wForm, description: e.target.value })}
+              className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm"
+            />
+          </div>
+          <div className="flex flex-col gap-2 pt-2 sm:flex-row">
+            <button
+              type="button"
+              onClick={() => void handleSaveWallet(false)}
+              className="flex-1 rounded-xl border border-[#D0D5DD] py-2.5 text-sm font-semibold text-[#171918]"
+            >
+              Save Wallet
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSaveWallet(true)}
+              className="flex-1 rounded-xl bg-[#33A7F5] py-2.5 text-sm font-semibold text-white"
+            >
+              Save & Create Split Rule
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Wallet Detail Modal */}
+      <Modal open={Boolean(selectedWallet)} onClose={() => setSelectedWallet(null)} title={selectedWallet?.name || 'Wallet'}>
+        {selectedWallet && (
+          <div className="space-y-4">
+            <div className="rounded-xl bg-[#FAF9F6] p-4 text-sm">
+              <div className="flex justify-between">
+                <span className="text-[#555653]">Available Balance</span>
+                <strong className="text-lg">{formatNaira(selectedWallet.balance_kobo)}</strong>
+              </div>
+              <div className="mt-2 flex justify-between text-xs text-[#727A90]">
+                <span>Total Allocated</span>
+                <span>{formatNaira(selectedWallet.total_allocated_kobo)}</span>
+              </div>
+              <div className="mt-1 flex justify-between text-xs text-[#727A90]">
+                <span>Total Moved to Salary Account</span>
+                <span>{formatNaira(selectedWallet.total_moved_back_kobo)}</span>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[#E4E4E4] p-4 text-sm">
+              <p className="font-semibold text-[#171918]">Linked Split Rule</p>
+              {selectedWallet.linked_rule ? (
+                <div className="mt-2 flex items-center justify-between">
+                  <div>
+                    <p className="font-medium">{selectedWallet.linked_rule.name}</p>
+                    <p className="text-xs text-[#727A90]">
+                      Priority {selectedWallet.linked_rule.priority} ·{' '}
+                      {selectedWallet.linked_rule.rule_type === 'fixed'
+                        ? formatNaira(selectedWallet.linked_rule.fixed_amount_kobo)
+                        : formatBps(selectedWallet.linked_rule.percentage_bps)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/split-rules?editRuleId=${selectedWallet.linked_rule?.id}`)}
+                    className="rounded-lg bg-[#EAF6FF] px-3 py-1.5 text-xs font-semibold text-[#17415D]"
+                  >
+                    Reconfigure Rule
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-2 flex items-center justify-between">
+                  <span className="text-xs text-[#727A90]">No split rule linked yet.</span>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/split-rules?destType=wallet&destId=${selectedWallet.id}`)}
+                    className="rounded-lg bg-[#33A7F5] px-3 py-1.5 text-xs font-semibold text-white"
+                  >
+                    Create Split Rule
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {selectedWallet.balance_kobo > 0 && (
+              <form onSubmit={handleMoveToSalary} className="space-y-2 rounded-xl border border-[#E4E4E4] p-4">
+                <label htmlFor="move-amt" className="flex items-center gap-1.5 text-xs font-semibold text-[#171918]">
+                  <ArrowRightLeft className="h-3.5 w-3.5 text-[#33A7F5]" /> Move to Salary Account (₦)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="move-amt"
+                    placeholder="Amount in Naira"
+                    value={moveAmount}
+                    onChange={(e) => setMoveAmount(e.target.value)}
+                    className="flex-1 rounded-xl border border-[#D0D5DD] px-3 py-2 text-sm"
+                  />
+                  <button type="submit" className="rounded-xl bg-[#171918] px-4 py-2 text-xs font-semibold text-white">
+                    Move Funds
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void handleDeleteWallet(selectedWallet.id)}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C65948] hover:underline"
+            >
+              <Trash2 className="h-3.5 w-3.5" /> Delete Wallet (only allowed when balance is ₦0.00)
+            </button>
+          </div>
+        )}
+      </Modal>
+
+      {/* Create Beneficiary Modal */}
+      <Modal open={benModalOpen} onClose={() => setBenModalOpen(false)} title="Add Beneficiary">
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="b-name" className="mb-1 block text-xs font-medium">Beneficiary Name *</label>
+              <input
+                id="b-name"
+                required
+                placeholder="e.g. Mother"
+                value={bForm.name}
+                onChange={(e) => setBForm({ ...bForm, name: e.target.value })}
+                className="w-full rounded-xl border border-[#D0D5DD] px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="b-cat" className="mb-1 block text-xs font-medium">Category *</label>
+              <select
+                id="b-cat"
+                value={bForm.category}
+                onChange={(e) => setBForm({ ...bForm, category: e.target.value })}
+                className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3 py-2 text-sm"
+              >
+                {BENEFICIARY_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label htmlFor="b-bank" className="mb-1 block text-xs font-medium">Bank *</label>
+            <select
+              id="b-bank"
+              value={bForm.bank_code}
+              onChange={(e) => {
+                const chosen = banks.find((b) => b.code === e.target.value);
+                setBForm({ ...bForm, bank_code: e.target.value, bank_name: chosen?.name || '' });
+              }}
+              className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3 py-2 text-sm"
+            >
+              <option value="">Select Nigerian bank...</option>
+              {banks.map((b) => (
+                <option key={`${b.code}-${b.name}`} value={b.code}>{b.name}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="b-acct" className="mb-1 block text-xs font-medium">10-digit Account Number *</label>
+            <div className="flex gap-2">
+              <input
+                id="b-acct"
+                maxLength={10}
+                value={bForm.account_number}
+                onChange={(e) => setBForm({ ...bForm, account_number: e.target.value.replace(/\D/g, ''), account_name: '' })}
+                className="flex-1 rounded-xl border border-[#D0D5DD] px-3 py-2 font-mono text-sm"
+              />
+              <button
+                type="button"
+                disabled={resolvingBank}
+                onClick={handleResolveBank}
+                className="rounded-xl border border-[#D0D5DD] px-3 py-2 text-xs font-semibold hover:bg-[#FAF9F6]"
+              >
+                {resolvingBank ? 'Checking...' : 'Verify Account'}
+              </button>
+            </div>
+          </div>
+          {bForm.account_name && (
+            <AlertBanner variant="success" title="Resolved Account Name" message={bForm.account_name} />
+          )}
+          <div>
+            <label htmlFor="b-narr" className="mb-1 block text-xs font-medium">Default Narration (optional)</label>
+            <input
+              id="b-narr"
+              value={bForm.narration}
+              onChange={(e) => setBForm({ ...bForm, narration: e.target.value })}
+              className="w-full rounded-xl border border-[#D0D5DD] px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="flex flex-col gap-2 pt-2 sm:flex-row">
+            <button
+              type="button"
+              onClick={() => void handleSaveBeneficiary(false)}
+              className="flex-1 rounded-xl border border-[#D0D5DD] py-2.5 text-sm font-semibold text-[#171918]"
+            >
+              Save Beneficiary
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSaveBeneficiary(true)}
+              className="flex-1 rounded-xl bg-[#33A7F5] py-2.5 text-sm font-semibold text-white"
+            >
+              Save & Create Split Rule
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Beneficiary Detail Modal */}
+      <Modal open={Boolean(selectedBeneficiary)} onClose={() => setSelectedBeneficiary(null)} title={selectedBeneficiary?.name || 'Beneficiary'}>
+        {selectedBeneficiary && (
+          <div className="space-y-4 text-sm">
+            <div className="rounded-xl bg-[#FAF9F6] p-4 space-y-1.5">
+              <p><strong>Bank:</strong> {selectedBeneficiary.bank_name}</p>
+              <p><strong>Account Number:</strong> {selectedBeneficiary.account_number_masked}</p>
+              <p><strong>Account Name:</strong> {selectedBeneficiary.account_name}</p>
+              <p><strong>Category:</strong> {selectedBeneficiary.category}</p>
+              {selectedBeneficiary.narration && <p><strong>Narration:</strong> {selectedBeneficiary.narration}</p>}
+            </div>
+
+            <div className="rounded-xl border border-[#E4E4E4] p-4">
+              <p className="font-semibold text-[#171918]">Linked Split Rule</p>
+              {selectedBeneficiary.linked_rule ? (
+                <div className="mt-2 flex items-center justify-between">
+                  <div>
+                    <p className="font-medium">{selectedBeneficiary.linked_rule.name}</p>
+                    <p className="text-xs text-[#727A90]">
+                      Priority {selectedBeneficiary.linked_rule.priority} ·{' '}
+                      {selectedBeneficiary.linked_rule.rule_type === 'fixed'
+                        ? formatNaira(selectedBeneficiary.linked_rule.fixed_amount_kobo)
+                        : formatBps(selectedBeneficiary.linked_rule.percentage_bps)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/split-rules?editRuleId=${selectedBeneficiary.linked_rule?.id}`)}
+                    className="rounded-lg bg-[#EAF6FF] px-3 py-1.5 text-xs font-semibold text-[#17415D]"
+                  >
+                    Reconfigure Rule
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-2 flex items-center justify-between">
+                  <span className="text-xs text-[#727A90]">No split rule linked yet.</span>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/split-rules?destType=beneficiary&destId=${selectedBeneficiary.id}`)}
+                    className="rounded-lg bg-[#33A7F5] px-3 py-1.5 text-xs font-semibold text-white"
+                  >
+                    Create Split Rule
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void handleDeleteBeneficiary(selectedBeneficiary.id)}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C65948] hover:underline"
+            >
+              <Trash2 className="h-3.5 w-3.5" /> Remove Beneficiary
+            </button>
+          </div>
+        )}
+      </Modal>
+    </AppLayout>
+  );
+}

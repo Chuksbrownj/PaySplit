@@ -1,0 +1,143 @@
+import React from 'react';
+import { AlertCircle, CheckCircle2, Clock, Inbox, Loader2, X } from 'lucide-react';
+
+export function StatusBadge({ status }: { status: string }) {
+  const s = status.toLowerCase();
+  let cls = 'bg-slate-100 text-slate-700 border-slate-200';
+  let label = status.replace(/_/g, ' ');
+
+  if (['approved', 'success', 'completed', 'active', 'allocated', 'confirmed', 'verified'].includes(s)) {
+    cls = 'bg-[#EEF5F0] text-[#0F9523] border-[#CBE5D1]';
+  } else if (['pending', 'processing', 'in_review', 'in_progress', 'retrying'].includes(s)) {
+    cls = 'bg-[#FFF5EB] text-[#C86609] border-[#FED7AA]';
+  } else if (['action_required', 'partial', 'paused', 'reverification_required', 'skipped'].includes(s)) {
+    cls = 'bg-[#EAF6FF] text-[#17415D] border-[#BAE2FD]';
+  } else if (['rejected', 'failed', 'reversed', 'unverified'].includes(s)) {
+    cls = 'bg-[#F7EDED] text-[#C65948] border-[#ECCACA]';
+  }
+
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize ${cls}`}>
+      {label}
+    </span>
+  );
+}
+
+export function Card({
+  children,
+  className = '',
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={`rounded-2xl border border-[#E4E4E4] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] ${className}`}>
+      {children}
+    </div>
+  );
+}
+
+export function LoadingState({ message = 'Loading...' }: { message?: string }) {
+  return (
+    <div role="status" className="flex flex-col items-center justify-center gap-3 py-14 text-[#555653]">
+      <Loader2 className="h-7 w-7 animate-spin text-[#33A7F5]" />
+      <p className="text-sm font-medium">{message}</p>
+    </div>
+  );
+}
+
+export function EmptyState({
+  title,
+  description,
+  action,
+  icon,
+}: {
+  title: string;
+  description: string;
+  action?: React.ReactNode;
+  icon?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#D0D5DD] bg-white px-6 py-12 text-center">
+      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#EAF6FF] text-[#33A7F5]">
+        {icon ?? <Inbox className="h-6 w-6" />}
+      </div>
+      <h3 className="text-base font-semibold text-[#171918]">{title}</h3>
+      <p className="mt-1 max-w-md text-sm text-[#555653]">{description}</p>
+      {action && <div className="mt-4">{action}</div>}
+    </div>
+  );
+}
+
+export function AlertBanner({
+  variant = 'info',
+  title,
+  message,
+  action,
+}: {
+  variant?: 'info' | 'warning' | 'error' | 'success';
+  title?: string;
+  message: string;
+  action?: React.ReactNode;
+}) {
+  const styles = {
+    info: 'border-[#BAE2FD] bg-[#EAF6FF] text-[#17415D]',
+    warning: 'border-[#FED7AA] bg-[#FFF5EB] text-[#9A4B04]',
+    error: 'border-[#ECCACA] bg-[#F7EDED] text-[#9B2C20]',
+    success: 'border-[#CBE5D1] bg-[#EEF5F0] text-[#0F6E1B]',
+  }[variant];
+
+  const Icon = variant === 'success' ? CheckCircle2 : variant === 'warning' ? Clock : AlertCircle;
+
+  return (
+    <div role="alert" className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${styles}`}>
+      <div className="flex items-start gap-2.5">
+        <Icon className="mt-0.5 h-4 w-4 shrink-0" />
+        <div>
+          {title && <p className="font-semibold">{title}</p>}
+          <p>{message}</p>
+        </div>
+      </div>
+      {action && <div>{action}</div>}
+    </div>
+  );
+}
+
+export function Modal({
+  open,
+  onClose,
+  title,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: React.ReactNode;
+}) {
+  if (!open) return null;
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-title"
+    >
+      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#E4E4E4] bg-white p-6 shadow-xl">
+        <div className="mb-4 flex items-center justify-between border-b border-[#E4E4E4] pb-3">
+          <h2 id="modal-title" className="text-lg font-semibold text-[#171918]">
+            {title}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close modal"
+            className="rounded-lg p-1.5 text-[#555653] hover:bg-[#FAF9F6] focus:outline-none focus:ring-2 focus:ring-[#33A7F5]"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}

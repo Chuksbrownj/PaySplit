@@ -1,0 +1,480 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Camera, CheckCircle2, Copy, Globe, RefreshCw, ShieldCheck, Upload } from 'lucide-react';
+import { AppLayout } from '../components/Layout';
+import { AlertBanner, Card, LoadingState, StatusBadge } from '../components/UI';
+import { useAuth } from '../context/AuthContext';
+import { apiRequest } from '../lib/api';
+import { formatNaira } from '../lib/format';
+import type { KycOverview, UserProfile } from '../types/api';
+
+export function KycPage() {
+  const { user, refreshProfile } = useAuth();
+  const [overview, setOverview] = useState<KycOverview | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  const [countryCode, setCountryCode] = useState(user?.country_code || 'NG');
+  const [phoneNumber, setPhoneNumber] = useState(user?.phone_number || '');
+  const [payDay, setPayDay] = useState(user?.pay_day_of_month || 25);
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  const [idType, setIdType] = useState<'NIN' | 'BVN'>('NIN');
+  const [idNumber, setIdNumber] = useState('');
+  const [selfieBase64, setSelfieBase64] = useState('');
+  const [dob, setDob] = useState('');
+  const [address, setAddress] = useState('');
+  const [submittingKyc, setSubmittingKyc] = useState(false);
+  const [cameraActive, setCameraActive] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  const loadOverview = async () => {
+    try {
+      const res = await apiRequest<KycOverview>('/api/kyc/status');
+      setOverview(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load KYC status');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadOverview();
+    return () => {
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+
+  useEffect(() => {
+    if (user) {
+      setCountryCode(user.country_code || 'NG');
+      setPhoneNumber(user.phone_number || '');
+      setPayDay(user.pay_day_of_month || 25);
+    }
+  }, [user]);
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setSuccess('');
+    setSavingProfile(true);
+    try {
+      await apiRequest<{ user: UserProfile }>('/api/profile', {
+        method: 'PUT',
+        body: JSON.stringify({
+          country_code: countryCode,
+          phone_number: phoneNumber,
+          pay_day_of_month: Number(payDay),
+        }),
+      });
+      await refreshProfile();
+      await loadOverview();
+      setSuccess('Profile and country preferences saved.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save profile');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const startCamera = async () => {
+    setError('');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
+      streamRef.current = stream;
+      setCameraActive(true);
+      setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+        }
+      }, 50);
+    } catch {
+      setError('Camera permission denied or unavailable. You can upload a clear selfie image instead.');
+    }
+  };
+
+  const captureSelfie = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth || 480;
+    canvas.height = video.videoHeight || 360;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      setSelfieBase64(canvas.toDataURL('image/jpeg', 0.85));
+    }
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    setCameraActive(false);
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setSelfieBase64(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSubmitKyc = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setSuccess('');
+    setSubmittingKyc(true);
+    try {
+      const res = await apiRequest<KycOverview>('/api/kyc/verify', {
+        method: 'POST',
+        body: JSON.stringify(
+          countryCode === 'NG'
+            ? { id_type: idType, id_number: idNumber, selfie_base64: selfieBase64 }
+            : { id_type: 'PASSPORT', date_of_birth: dob, address },
+        ),
+      });
+      setOverview(res);
+      await refreshProfile();
+      if (res.kyc_status === 'approved') {
+        setSuccess('Identity verified! Your dedicated salary account is now active.');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Verification request failed');
+    } finally {
+      setSubmittingKyc(false);
+    }
+  };
+
+  const handleSync = async () => {
+    setError('');
+    setSubmittingKyc(true);
+    try {
+      const res = await apiRequest<KycOverview>('/api/kyc/sync', { method: 'POST' });
+      setOverview(res);
+      await refreshProfile();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to refresh verification status');
+    } finally {
+      setSubmittingKyc(false);
+    }
+  };
+
+  const handleProvisionRetry = async () => {
+    setError('');
+    try {
+      await apiRequest('/api/salary-account/provision', { method: 'POST' });
+      await loadOverview();
+      setSuccess('Dedicated salary account provisioned.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Provisioning failed');
+    }
+  };
+
+  const copyAccountNumber = () => {
+    if (!overview?.salary_account) return;
+    void navigator.clipboard.writeText(overview.salary_account.virtual_account_number);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  if (loading) {
+    return (
+      <AppLayout title="Onboarding & KYC Verification">
+        <LoadingState message="Loading your verification status..." />
+      </AppLayout>
+    );
+  }
+
+  const isNigeria = countryCode === 'NG';
+  const kycStatus = overview?.kyc_status || 'unverified';
+
+  return (
+    <AppLayout title="Onboarding & KYC Verification">
+      <div className="space-y-6">
+        {error && <AlertBanner variant="error" message={error} />}
+        {success && <AlertBanner variant="success" message={success} />}
+
+        <Card>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wide text-[#727A90]">Verification Status</p>
+              <div className="mt-1 flex items-center gap-3">
+                <h2 className="text-xl font-bold text-[#171918]">Identity & Liveness Check</h2>
+                <StatusBadge status={kycStatus} />
+              </div>
+              <p className="mt-1 text-sm text-[#555653]">
+                {kycStatus === 'approved'
+                  ? 'All verification checks passed. Full salary splitting and transfer features are unlocked.'
+                  : 'Complete your country setup and identity verification to unlock your salary account and automatic transfers.'}
+              </p>
+            </div>
+            {overview?.latest_record && kycStatus !== 'approved' && (
+              <button
+                type="button"
+                onClick={handleSync}
+                disabled={submittingKyc}
+                className="inline-flex items-center gap-2 rounded-xl border border-[#E4E4E4] bg-white px-4 py-2 text-sm font-medium hover:bg-[#FAF9F6]"
+              >
+                <RefreshCw className="h-4 w-4" /> Refresh Status
+              </button>
+            )}
+          </div>
+          {overview?.latest_record?.rejection_reason && (
+            <div className="mt-4">
+              <AlertBanner variant="error" title="Verification Attention Needed" message={overview.latest_record.rejection_reason} />
+            </div>
+          )}
+        </Card>
+
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card>
+            <div className="mb-4 flex items-center gap-2">
+              <Globe className="h-5 w-5 text-[#33A7F5]" />
+              <h3 className="text-base font-semibold text-[#171918]">Step 1 · Country, Phone & Pay Day</h3>
+            </div>
+            <form onSubmit={handleSaveProfile} className="space-y-4">
+              <div>
+                <label htmlFor="kyc-country" className="mb-1 block text-xs font-medium text-[#171918]">
+                  Country of residence *
+                </label>
+                <select
+                  id="kyc-country"
+                  value={countryCode}
+                  onChange={(e) => setCountryCode(e.target.value)}
+                  className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3.5 py-2.5 text-sm focus:border-[#33A7F5] focus:outline-none"
+                >
+                  <option value="NG">Nigeria (NIN / BVN via Dojah)</option>
+                  <option value="US">United States (International via Persona)</option>
+                  <option value="GB">United Kingdom (International via Persona)</option>
+                  <option value="CA">Canada (International via Persona)</option>
+                  <option value="DE">Germany (International via Persona)</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="kyc-phone" className="mb-1 block text-xs font-medium text-[#171918]">
+                  Phone number *
+                </label>
+                <input
+                  id="kyc-phone"
+                  required
+                  placeholder={isNigeria ? '08031234567' : '+14155550100'}
+                  value={phoneNumber}
+                  onChange={(e) => setPhoneNumber(e.target.value)}
+                  className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm focus:border-[#33A7F5] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label htmlFor="kyc-payday" className="mb-1 block text-xs font-medium text-[#171918]">
+                  Expected monthly salary date (day 1–31)
+                </label>
+                <input
+                  id="kyc-payday"
+                  type="number"
+                  min={1}
+                  max={31}
+                  required
+                  value={payDay}
+                  onChange={(e) => setPayDay(Number(e.target.value))}
+                  className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm focus:border-[#33A7F5] focus:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={savingProfile}
+                className="rounded-xl bg-[#171918] px-5 py-2.5 text-sm font-semibold text-white hover:bg-black disabled:opacity-60"
+              >
+                {savingProfile ? 'Saving...' : 'Save Step 1 Details'}
+              </button>
+            </form>
+          </Card>
+
+          <Card>
+            <div className="mb-4 flex items-center gap-2">
+              <ShieldCheck className="h-5 w-5 text-[#33A7F5]" />
+              <h3 className="text-base font-semibold text-[#171918]">
+                Step 2 · {isNigeria ? 'Nigeria Identity (Dojah)' : 'International Identity (Persona)'}
+              </h3>
+            </div>
+
+            {kycStatus === 'approved' ? (
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 rounded-xl bg-[#EEF5F0] p-4 text-sm text-[#0F9523]">
+                  <CheckCircle2 className="h-5 w-5 shrink-0" />
+                  <span>
+                    Verified with {overview?.latest_record?.provider?.toUpperCase()} ({overview?.latest_record?.id_type} ending in{' '}
+                    {overview?.latest_record?.id_last4}).
+                  </span>
+                </div>
+
+                {overview?.salary_account ? (
+                  <div className="rounded-2xl border border-[#BAE2FD] bg-[#EAF6FF] p-5">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-[#17415D]">
+                      Dedicated Salary Collection Account
+                    </p>
+                    <p className="mt-2 text-2xl font-bold tracking-wider text-[#171918]">
+                      {overview.salary_account.virtual_account_number}
+                    </p>
+                    <p className="mt-1 text-sm text-[#17415D]">
+                      {overview.salary_account.virtual_bank_name} · Current Balance:{' '}
+                      <strong>{formatNaira(overview.salary_account.balance_kobo)}</strong>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={copyAccountNumber}
+                      className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-[#17415D] shadow-sm hover:bg-slate-50"
+                    >
+                      <Copy className="h-3.5 w-3.5" /> {copied ? 'Copied!' : 'Copy Account Number'}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleProvisionRetry}
+                    className="rounded-xl bg-[#33A7F5] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#2393df]"
+                  >
+                    Provision Dedicated Salary Account
+                  </button>
+                )}
+              </div>
+            ) : isNigeria ? (
+              <form onSubmit={handleSubmitKyc} className="space-y-4">
+                <div>
+                  <span className="mb-1.5 block text-xs font-medium text-[#171918]">Select verification method *</span>
+                  <div className="grid grid-cols-2 gap-3">
+                    {(['NIN', 'BVN'] as const).map((opt) => (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => setIdType(opt)}
+                        className={`rounded-xl border px-4 py-2.5 text-sm font-semibold transition ${
+                          idType === opt
+                            ? 'border-[#33A7F5] bg-[#EAF6FF] text-[#17415D]'
+                            : 'border-[#D0D5DD] bg-white text-[#555653]'
+                        }`}
+                      >
+                        {opt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="kyc-idnum" className="mb-1 block text-xs font-medium text-[#171918]">
+                    11-digit {idType} *
+                  </label>
+                  <input
+                    id="kyc-idnum"
+                    required
+                    maxLength={11}
+                    placeholder={idType === 'NIN' ? '70123456789' : '22222222222'}
+                    value={idNumber}
+                    onChange={(e) => setIdNumber(e.target.value.replace(/\D/g, ''))}
+                    className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 font-mono text-sm focus:border-[#33A7F5] focus:outline-none"
+                  />
+                  <p className="mt-1 text-[11px] text-[#727A90]">
+                    Only the last 4 digits are retained. Dojah sandbox test values: NIN 70123456789 / BVN 22222222222.
+                  </p>
+                </div>
+
+                <div>
+                  <span className="mb-1.5 block text-xs font-medium text-[#171918]">Live Selfie Check *</span>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={startCamera}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#D0D5DD] bg-white px-3.5 py-2 text-xs font-medium hover:bg-[#FAF9F6]"
+                    >
+                      <Camera className="h-4 w-4" /> Use Webcam
+                    </button>
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#D0D5DD] bg-white px-3.5 py-2 text-xs font-medium hover:bg-[#FAF9F6]">
+                      <Upload className="h-4 w-4" /> Upload Selfie
+                      <input type="file" accept="image/*" capture="user" onChange={handleFileUpload} className="sr-only" />
+                    </label>
+                  </div>
+                  {cameraActive && (
+                    <div className="mt-3 space-y-2">
+                      <video ref={videoRef} autoPlay playsInline className="w-full rounded-xl border border-[#E4E4E4]" />
+                      <button
+                        type="button"
+                        onClick={captureSelfie}
+                        className="rounded-xl bg-[#33A7F5] px-4 py-2 text-xs font-semibold text-white"
+                      >
+                        Capture Selfie
+                      </button>
+                    </div>
+                  )}
+                  {selfieBase64 && (
+                    <img
+                      src={selfieBase64}
+                      alt="Captured verification selfie preview"
+                      className="mt-3 h-28 w-28 rounded-xl border border-[#E4E4E4] object-cover"
+                    />
+                  )}
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submittingKyc || !user?.phone_number}
+                  className="w-full rounded-xl bg-[#33A7F5] py-2.5 text-sm font-semibold text-white hover:bg-[#2393df] disabled:opacity-60"
+                >
+                  {submittingKyc ? 'Verifying with Dojah...' : 'Verify Identity & Liveness'}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleSubmitKyc} className="space-y-4">
+                <div>
+                  <label htmlFor="intl-dob" className="mb-1 block text-xs font-medium text-[#171918]">
+                    Date of birth (YYYY-MM-DD)
+                  </label>
+                  <input
+                    id="intl-dob"
+                    type="date"
+                    value={dob}
+                    onChange={(e) => setDob(e.target.value)}
+                    className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm focus:border-[#33A7F5] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="intl-addr" className="mb-1 block text-xs font-medium text-[#171918]">
+                    Residential street address
+                  </label>
+                  <input
+                    id="intl-addr"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm focus:border-[#33A7F5] focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={submittingKyc || !user?.phone_number}
+                  className="w-full rounded-xl bg-[#33A7F5] py-2.5 text-sm font-semibold text-white hover:bg-[#2393df] disabled:opacity-60"
+                >
+                  {submittingKyc ? 'Starting Persona Session...' : 'Start Persona Identity Check'}
+                </button>
+                {overview?.latest_record?.hosted_url && (
+                  <div className="rounded-xl border border-[#BAE2FD] bg-[#EAF6FF] p-4 text-sm text-[#17415D]">
+                    <p className="font-semibold">Persona Verification Session Ready</p>
+                    <p className="mt-1 text-xs">{overview.latest_record.next_step}</p>
+                    <a
+                      href={overview.latest_record.hosted_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-3 inline-block rounded-lg bg-[#33A7F5] px-4 py-2 text-xs font-semibold text-white"
+                    >
+                      Open Persona Verification Window
+                    </a>
+                  </div>
+                )}
+              </form>
+            )}
+          </Card>
+        </div>
+      </div>
+    </AppLayout>
+  );
+}
