@@ -38,3 +38,17 @@ services:
         sync: false
       - key: CRON_SECRET
         generateValue: true
+
+  - type: web
+    name: paysplit-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        sync: false
