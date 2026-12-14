@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeftRight,
   Bell,
   Check,
+  ChevronDown,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -41,11 +42,23 @@ export function AppLayout({
 }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [destOpen, setDestOpen] = useState(true);
+  const [settingsOpen, setSettingsOpen] = useState(
+    () => location.pathname === '/settings' || location.pathname === '/kyc',
+  );
 
   const isAdmin = user?.role === 'admin';
+  const kycIncomplete = !isAdmin && user?.kyc_status !== 'approved';
+  const activeDestTab = new URLSearchParams(location.search).get('tab') === 'beneficiaries' ? 'beneficiaries' : 'wallets';
+
+  useEffect(() => {
+    if (location.pathname === '/destinations') setDestOpen(true);
+    if (location.pathname === '/settings' || location.pathname === '/kyc') setSettingsOpen(true);
+  }, [location.pathname]);
 
   useEffect(() => {
     if (!user) return;
@@ -67,21 +80,12 @@ export function AppLayout({
     }
   };
 
-  const navItems = isAdmin
-    ? [
-        { to: '/admin', label: 'Overview', icon: LayoutDashboard, end: true },
-        { to: '/admin/users', label: 'Manage Users', icon: Users },
-        { to: '/admin/transactions', label: 'Salary Ledger', icon: ArrowLeftRight },
-        { to: '/admin/settings', label: 'Settings', icon: Settings },
-      ]
-    : [
-        { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-        { to: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
-        { to: '/destinations', label: 'Destination', icon: Wallet },
-        { to: '/split-rules', label: 'Split Rules', icon: Sliders },
-        { to: '/kyc', label: 'Verification', icon: ShieldCheck },
-        { to: '/settings', label: 'Settings', icon: Settings },
-      ];
+  const adminNavItems = [
+    { to: '/admin', label: 'Overview', icon: LayoutDashboard, end: true },
+    { to: '/admin/users', label: 'Manage Users', icon: Users },
+    { to: '/admin/transactions', label: 'Salary Ledger', icon: ArrowLeftRight },
+    { to: '/admin/settings', label: 'Settings', icon: Settings },
+  ];
 
   const handleLogout = () => {
     logout();
@@ -125,18 +129,37 @@ export function AppLayout({
         </div>
 
         <nav className="flex-1 space-y-1 p-4">
-          {isAdmin && (
-            <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-[#727A90]">
-              Admin Console
-            </p>
-          )}
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            return (
+          {isAdmin ? (
+            <>
+              <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-[#727A90]">
+                Admin Console
+              </p>
+              {adminNavItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.end}
+                    onClick={() => setSidebarOpen(false)}
+                    className={({ isActive }) =>
+                      `flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-[#33A7F5] ${
+                        isActive
+                          ? 'bg-[#EAF6FF] text-[#17415D] font-semibold'
+                          : 'text-[#555653] hover:bg-[#FAF9F6] hover:text-[#171918]'
+                      }`
+                    }
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    {item.label}
+                  </NavLink>
+                );
+              })}
+            </>
+          ) : (
+            <>
               <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
+                to="/dashboard"
                 onClick={() => setSidebarOpen(false)}
                 className={({ isActive }) =>
                   `flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-[#33A7F5] ${
@@ -146,11 +169,147 @@ export function AppLayout({
                   }`
                 }
               >
-                <Icon className="h-4 w-4 shrink-0" />
-                {item.label}
+                <LayoutDashboard className="h-4 w-4 shrink-0" />
+                Dashboard
               </NavLink>
-            );
-          })}
+
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setDestOpen((v) => !v)}
+                  className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-[#33A7F5] ${
+                    location.pathname === '/destinations'
+                      ? 'text-[#17415D] font-semibold'
+                      : 'text-[#555653] hover:bg-[#FAF9F6] hover:text-[#171918]'
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <Wallet className="h-4 w-4 shrink-0" />
+                    Destinations
+                  </span>
+                  <ChevronDown className={`h-4 w-4 transition-transform ${destOpen ? 'rotate-180' : ''}`} />
+                </button>
+                {destOpen && (
+                  <div className="mt-1 space-y-1 pl-7">
+                    <Link
+                      to="/destinations?tab=wallets"
+                      onClick={() => setSidebarOpen(false)}
+                      className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors ${
+                        location.pathname === '/destinations' && activeDestTab === 'wallets'
+                          ? 'bg-[#EAF6FF] text-[#17415D] font-semibold'
+                          : 'text-[#555653] hover:bg-[#FAF9F6] hover:text-[#171918]'
+                      }`}
+                    >
+                      <Wallet className="h-3.5 w-3.5 shrink-0" />
+                      Wallets
+                    </Link>
+                    <Link
+                      to="/destinations?tab=beneficiaries"
+                      onClick={() => setSidebarOpen(false)}
+                      className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors ${
+                        location.pathname === '/destinations' && activeDestTab === 'beneficiaries'
+                          ? 'bg-[#EAF6FF] text-[#17415D] font-semibold'
+                          : 'text-[#555653] hover:bg-[#FAF9F6] hover:text-[#171918]'
+                      }`}
+                    >
+                      <Users className="h-3.5 w-3.5 shrink-0" />
+                      Beneficiaries
+                    </Link>
+                  </div>
+                )}
+              </div>
+
+              <NavLink
+                to="/split-rules"
+                onClick={() => setSidebarOpen(false)}
+                className={({ isActive }) =>
+                  `flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-[#33A7F5] ${
+                    isActive
+                      ? 'bg-[#EAF6FF] text-[#17415D] font-semibold'
+                      : 'text-[#555653] hover:bg-[#FAF9F6] hover:text-[#171918]'
+                  }`
+                }
+              >
+                <Sliders className="h-4 w-4 shrink-0" />
+                Split Rules
+              </NavLink>
+
+              <NavLink
+                to="/transactions"
+                onClick={() => setSidebarOpen(false)}
+                className={({ isActive }) =>
+                  `flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-[#33A7F5] ${
+                    isActive
+                      ? 'bg-[#EAF6FF] text-[#17415D] font-semibold'
+                      : 'text-[#555653] hover:bg-[#FAF9F6] hover:text-[#171918]'
+                  }`
+                }
+              >
+                <ArrowLeftRight className="h-4 w-4 shrink-0" />
+                Transactions
+              </NavLink>
+
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen((v) => !v)}
+                  className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-[#33A7F5] ${
+                    location.pathname === '/settings' || location.pathname === '/kyc'
+                      ? 'text-[#17415D] font-semibold'
+                      : 'text-[#555653] hover:bg-[#FAF9F6] hover:text-[#171918]'
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <Settings className="h-4 w-4 shrink-0" />
+                    Settings
+                    {kycIncomplete && (
+                      <span className="h-2 w-2 rounded-full bg-[#FF9538]" title="Verification incomplete" />
+                    )}
+                  </span>
+                  <ChevronDown className={`h-4 w-4 transition-transform ${settingsOpen ? 'rotate-180' : ''}`} />
+                </button>
+                {settingsOpen && (
+                  <div className="mt-1 space-y-1 pl-7">
+                    <NavLink
+                      to="/settings"
+                      onClick={() => setSidebarOpen(false)}
+                      className={({ isActive }) =>
+                        `flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors ${
+                          isActive
+                            ? 'bg-[#EAF6FF] text-[#17415D] font-semibold'
+                            : 'text-[#555653] hover:bg-[#FAF9F6] hover:text-[#171918]'
+                        }`
+                      }
+                    >
+                      <Settings className="h-3.5 w-3.5 shrink-0" />
+                      Profile & Preferences
+                    </NavLink>
+                    <NavLink
+                      to="/kyc"
+                      onClick={() => setSidebarOpen(false)}
+                      className={({ isActive }) =>
+                        `flex items-center justify-between rounded-xl px-3 py-2 text-sm transition-colors ${
+                          isActive
+                            ? 'bg-[#EAF6FF] text-[#17415D] font-semibold'
+                            : 'text-[#555653] hover:bg-[#FAF9F6] hover:text-[#171918]'
+                        }`
+                      }
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                        Verification
+                      </span>
+                      {kycIncomplete && (
+                        <span className="rounded-full bg-[#FFF5EB] px-1.5 py-0.5 text-[10px] font-semibold text-[#C86609]">
+                          Action
+                        </span>
+                      )}
+                    </NavLink>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
         </nav>
 
         <div className="border-t border-[#E4E4E4] p-4">
