@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Copy, Download } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Copy } from 'lucide-react';
 import { AppLayout } from '../components/Layout';
 import { AlertBanner, Card, StatusBadge } from '../components/UI';
 import { useAuth } from '../context/AuthContext';
@@ -16,7 +17,6 @@ export function SettingsPage() {
   const [lastName, setLastName] = useState(user?.last_name || '');
   const [phone, setPhone] = useState(user?.phone_number || '');
   const [payDay, setPayDay] = useState(user?.pay_day_of_month || 25);
-  const [timezone, setTimezone] = useState(user?.timezone || 'Africa/Lagos');
 
   const [prefs, setPrefs] = useState<NotificationPreferences>(
     user?.notification_preferences || {
@@ -35,7 +35,6 @@ export function SettingsPage() {
       setLastName(user.last_name);
       setPhone(user.phone_number || '');
       setPayDay(user.pay_day_of_month);
-      setTimezone(user.timezone);
       setPrefs(user.notification_preferences);
     }
     if (user?.role !== 'admin') {
@@ -55,7 +54,6 @@ export function SettingsPage() {
           last_name: lastName,
           phone_number: phone || undefined,
           pay_day_of_month: Number(payDay),
-          timezone,
         }),
       });
       await refreshProfile();
@@ -93,21 +91,6 @@ export function SettingsPage() {
       setSuccess('Password changed successfully.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to change password');
-    }
-  };
-
-  const handleExportData = async () => {
-    try {
-      const data = await apiRequest<Record<string, unknown>>('/api/profile/export');
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'paysplit-my-data.json';
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch {
-      setError('Failed to export account data.');
     }
   };
 
@@ -153,33 +136,17 @@ export function SettingsPage() {
                 />
               </div>
               {user?.role !== 'admin' && (
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor="st-day" className="mb-1 block text-xs font-medium">Expected Salary Day (1–31)</label>
-                    <input
-                      id="st-day"
-                      type="number"
-                      min={1}
-                      max={31}
-                      value={payDay}
-                      onChange={(e) => setPayDay(Number(e.target.value))}
-                      className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="st-tz" className="mb-1 block text-xs font-medium">Timezone</label>
-                    <select
-                      id="st-tz"
-                      value={timezone}
-                      onChange={(e) => setTimezone(e.target.value)}
-                      className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3.5 py-2 text-sm"
-                    >
-                      <option value="Africa/Lagos">Africa/Lagos</option>
-                      <option value="UTC">UTC</option>
-                      <option value="Europe/London">Europe/London</option>
-                      <option value="America/New_York">America/New_York</option>
-                    </select>
-                  </div>
+                <div>
+                  <label htmlFor="st-day" className="mb-1 block text-xs font-medium">Expected Salary Day (1–31)</label>
+                  <input
+                    id="st-day"
+                    type="number"
+                    min={1}
+                    max={31}
+                    value={payDay}
+                    onChange={(e) => setPayDay(Number(e.target.value))}
+                    className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2 text-sm"
+                  />
                 </div>
               )}
               <button type="submit" className="rounded-xl bg-[#33A7F5] px-5 py-2.5 text-sm font-semibold text-white">
@@ -254,16 +221,14 @@ export function SettingsPage() {
                   </button>
                 </div>
               ) : (
-                <p className="text-sm text-[#727A90]">Complete KYC verification to receive your dedicated salary account.</p>
+                <p className="text-sm text-[#727A90]">
+                  Complete{' '}
+                  <Link to="/kyc" className="font-semibold text-[#33A7F5] hover:underline">
+                    identity verification
+                  </Link>{' '}
+                  to receive your dedicated salary account.
+                </p>
               )}
-
-              <button
-                type="button"
-                onClick={handleExportData}
-                className="mt-5 inline-flex items-center gap-2 rounded-xl border border-[#E4E4E4] px-4 py-2 text-xs font-semibold hover:bg-[#FAF9F6]"
-              >
-                <Download className="h-4 w-4" /> Export My Data (JSON)
-              </button>
             </Card>
 
             <Card>

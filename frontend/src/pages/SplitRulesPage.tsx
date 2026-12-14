@@ -436,11 +436,11 @@ export function SplitRulesPage() {
                     <div className="rounded-xl border border-[#F5D6B5] bg-[#FFF8F1] p-3 text-xs text-[#9A4D09]">
                       No available {form.destination_type === 'wallet' ? 'wallets' : 'beneficiaries'} without a rule yet.{' '}
                       <Link
-                        to="/destinations"
+                        to={`/destinations?tab=${form.destination_type === 'beneficiary' ? 'beneficiaries' : 'wallets'}`}
                         onClick={() => setModalOpen(false)}
                         className="font-semibold text-[#17415D] underline"
                       >
-                        Create one in Destinations first
+                        Create one in {form.destination_type === 'beneficiary' ? 'Beneficiaries' : 'Wallets'} first
                       </Link>
                       .
                     </div>
@@ -562,14 +562,15 @@ export function SplitRulesPage() {
               >
                 Save as Draft
               </button>
-              <button
-                type="button"
-                disabled={user?.kyc_status !== 'approved'}
-                onClick={() => void handleConfirmRule('active')}
-                className="flex-1 rounded-xl bg-[#33A7F5] py-2.5 text-xs font-semibold text-white disabled:opacity-50"
-              >
-                Activate Rule
-              </button>
+              {user?.kyc_status === 'approved' && (
+                <button
+                  type="button"
+                  onClick={() => void handleConfirmRule('active')}
+                  className="flex-1 rounded-xl bg-[#33A7F5] py-2.5 text-xs font-semibold text-white"
+                >
+                  Activate Rule
+                </button>
+              )}
             </div>
           </div>
         )}

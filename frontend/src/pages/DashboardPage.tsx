@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Calendar, Copy, Play, Plus, ShieldAlert, Wallet } from 'lucide-react';
+import { ArrowRight, Calendar, Copy, Play, ShieldAlert, Wallet } from 'lucide-react';
 import { AppLayout } from '../components/Layout';
 import { AlertBanner, Card, EmptyState, LoadingState, Modal, StatusBadge } from '../components/UI';
 import { useAuth } from '../context/AuthContext';
@@ -121,23 +121,15 @@ export function DashboardPage() {
               Track your dedicated salary account, purpose wallets, and automated splits.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <Link
-              to="/destinations"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E4E4E4] bg-white px-4 py-2.5 text-sm font-medium text-[#171918] hover:bg-slate-50"
+          {data?.can_run_now && (
+            <button
+              type="button"
+              onClick={openRunPreview}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#33A7F5] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#2393df]"
             >
-              <Plus className="h-4 w-4" /> Create Wallet
-            </Link>
-            {data?.can_run_now && (
-              <button
-                type="button"
-                onClick={openRunPreview}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#33A7F5] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#2393df]"
-              >
-                <Play className="h-4 w-4" /> Run Split Now
-              </button>
-            )}
-          </div>
+              <Play className="h-4 w-4" /> Run Split Now
+            </button>
+          )}
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

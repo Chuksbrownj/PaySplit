@@ -17,7 +17,6 @@ export function KycPage() {
 
   const [countryCode, setCountryCode] = useState(user?.country_code || 'NG');
   const [localPhone, setLocalPhone] = useState('');
-  const [payDay, setPayDay] = useState(user?.pay_day_of_month || 25);
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [idType, setIdType] = useState<'NIN' | 'BVN'>('NIN');
@@ -58,7 +57,6 @@ export function KycPage() {
       const country = getCountryByCode(cc);
       setCountryCode(cc);
       setLocalPhone(extractLocalPhone(user.phone_number, country.dialCode));
-      setPayDay(user.pay_day_of_month || 25);
     }
   }, [user]);
 
@@ -74,7 +72,6 @@ export function KycPage() {
         body: JSON.stringify({
           country_code: countryCode,
           phone_number: fullPhone,
-          pay_day_of_month: Number(payDay),
         }),
       });
       await refreshProfile();
@@ -241,7 +238,7 @@ export function KycPage() {
           <Card>
             <div className="mb-4 flex items-center gap-2">
               <Globe className="h-5 w-5 text-[#33A7F5]" />
-              <h3 className="text-base font-semibold text-[#171918]">Step 1 · Country, Phone & Pay Day</h3>
+              <h3 className="text-base font-semibold text-[#171918]">Step 1 · Country & Phone</h3>
             </div>
             <form onSubmit={handleSaveProfile} className="space-y-4">
               <div>
@@ -280,21 +277,6 @@ export function KycPage() {
                     className="w-full px-3.5 py-2.5 text-sm focus:outline-none"
                   />
                 </div>
-              </div>
-              <div>
-                <label htmlFor="kyc-payday" className="mb-1 block text-xs font-medium text-[#171918]">
-                  Expected monthly salary date (day 1–31)
-                </label>
-                <input
-                  id="kyc-payday"
-                  type="number"
-                  min={1}
-                  max={31}
-                  required
-                  value={payDay}
-                  onChange={(e) => setPayDay(Number(e.target.value))}
-                  className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm focus:border-[#33A7F5] focus:outline-none"
-                />
               </div>
               <button
                 type="submit"

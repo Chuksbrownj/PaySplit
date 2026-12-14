@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRightLeft, Building2, Plus, Trash2, Users, Wallet as WalletIcon } from 'lucide-react';
 import { AppLayout } from '../components/Layout';
 import { AlertBanner, Card, EmptyState, LoadingState, Modal, StatusBadge } from '../components/UI';
@@ -12,7 +12,9 @@ const BENEFICIARY_CATEGORIES = ['Family', 'Personal', 'Rent', 'Utilities', 'Educ
 
 export function DestinationsPage() {
   const navigate = useNavigate();
-  const [tab, setTab] = useState<'wallets' | 'beneficiaries'>('wallets');
+  const [searchParams] = useSearchParams();
+  const tab: 'wallets' | 'beneficiaries' =
+    searchParams.get('tab') === 'beneficiaries' ? 'beneficiaries' : 'wallets';
   const [wallets, setWallets] = useState<Wallet[]>([]);
   const [beneficiaries, setBeneficiaries] = useState<Beneficiary[]>([]);
   const [banks, setBanks] = useState<Array<{ name: string; code: string }>>([]);
@@ -36,6 +38,7 @@ export function DestinationsPage() {
     narration: '',
   });
   const [resolvingBank, setResolvingBank] = useState(false);
+  const [resolveError, setResolveError] = useState('');
   const [selectedBeneficiary, setSelectedBeneficiary] = useState<Beneficiary | null>(null);
 
   const loadAll = async () => {
@@ -131,25 +134,37 @@ export function DestinationsPage() {
     }
   };
 
-  const handleResolveBank = async () => {
-    if (!bForm.bank_code || bForm.account_number.length !== 10) {
-      setError('Select a bank and enter a 10-digit account number first.');
+  // Auto-lookup account name once bank and 10-digit number are entered.
+  useEffect(() => {
+    if (!benModalOpen || !bForm.bank_code || bForm.account_number.length !== 10) {
+      setResolveError('');
       return;
     }
-    setError('');
+    let cancelled = false;
     setResolvingBank(true);
-    try {
-      const res = await apiRequest<{ account_name: string }>('/api/banks/resolve', {
-        method: 'POST',
-        body: JSON.stringify({ bank_code: bForm.bank_code, account_number: bForm.account_number }),
+    setResolveError('');
+    apiRequest<{ account_name: string }>('/api/banks/resolve', {
+      method: 'POST',
+      body: JSON.stringify({ bank_code: bForm.bank_code, account_number: bForm.account_number }),
+    })
+      .then((res) => {
+        if (!cancelled) {
+          setBForm((f) => ({ ...f, account_name: res.account_name }));
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setBForm((f) => ({ ...f, account_name: '' }));
+          setResolveError(err instanceof Error ? err.message : 'Could not verify bank account');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setResolvingBank(false);
       });
-      setBForm((f) => ({ ...f, account_name: res.account_name }));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not verify bank account');
-    } finally {
-      setResolvingBank(false);
-    }
-  };
+    return () => {
+      cancelled = true;
+    };
+  }, [benModalOpen, bForm.bank_code, bForm.account_number]);
 
   const handleSaveBeneficiary = async (goToRule: boolean) => {
     setError('');
@@ -186,39 +201,24 @@ export function DestinationsPage() {
 
   if (loading) {
     return (
-      <AppLayout title="Destinations">
-        <LoadingState message="Loading Wallets & Beneficiaries..." />
+      <AppLayout title={tab === 'wallets' ? 'Wallets' : 'Beneficiaries'}>
+        <LoadingState message={`Loading ${tab === 'wallets' ? 'Wallets' : 'Beneficiaries'}...`} />
       </AppLayout>
     );
   }
 
   return (
-    <AppLayout title="Destinations">
+    <AppLayout title={tab === 'wallets' ? 'Wallets' : 'Beneficiaries'}>
       <div className="space-y-6">
         {error && <AlertBanner variant="error" message={error} />}
         {success && <AlertBanner variant="success" message={success} />}
 
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="inline-flex rounded-xl border border-[#E4E4E4] bg-white p-1">
-            <button
-              type="button"
-              onClick={() => setTab('wallets')}
-              className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
-                tab === 'wallets' ? 'bg-[#EAF6FF] text-[#17415D] font-semibold' : 'text-[#555653]'
-              }`}
-            >
-              Wallets ({wallets.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('beneficiaries')}
-              className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
-                tab === 'beneficiaries' ? 'bg-[#EAF6FF] text-[#17415D] font-semibold' : 'text-[#555653]'
-              }`}
-            >
-              Beneficiaries ({beneficiaries.length})
-            </button>
-          </div>
+          <p className="text-sm text-[#555653]">
+            {tab === 'wallets'
+              ? `${wallets.length} purpose wallet(s) configured for salary allocations.`
+              : `${beneficiaries.length} saved external recipient(s) for automated payouts.`}
+          </p>
 
           <button
             type="button"
@@ -235,15 +235,6 @@ export function DestinationsPage() {
               title="No Wallets created yet"
               description="Create a purpose wallet (Savings, Emergency, Rent, Bills) and optionally set a target amount."
               icon={<WalletIcon className="h-5 w-5" />}
-              action={
-                <button
-                  type="button"
-                  onClick={() => setWalletModalOpen(true)}
-                  className="rounded-xl bg-[#33A7F5] px-4 py-2 text-xs font-semibold text-white"
-                >
-                  Create Your First Wallet
-                </button>
-              }
             />
           ) : (
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -296,17 +287,8 @@ export function DestinationsPage() {
         ) : beneficiaries.length === 0 ? (
           <EmptyState
             title="No Beneficiaries saved yet"
-            description="Save external recipients (family, rent, utilities) with verified Nigerian bank accounts to automate payouts."
+            description="Save external recipients (family, rent, utilities) with verified bank accounts to automate payouts."
             icon={<Users className="h-5 w-5" />}
-            action={
-              <button
-                type="button"
-                onClick={() => setBenModalOpen(true)}
-                className="rounded-xl bg-[#33A7F5] px-4 py-2 text-xs font-semibold text-white"
-              >
-                Add Beneficiary
-              </button>
-            }
           />
         ) : (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -526,7 +508,7 @@ export function DestinationsPage() {
               value={bForm.bank_code}
               onChange={(e) => {
                 const chosen = banks.find((b) => b.code === e.target.value);
-                setBForm({ ...bForm, bank_code: e.target.value, bank_name: chosen?.name || '' });
+                setBForm({ ...bForm, bank_code: e.target.value, bank_name: chosen?.name || '', account_name: '' });
               }}
               className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3 py-2 text-sm"
             >
@@ -538,26 +520,21 @@ export function DestinationsPage() {
           </div>
           <div>
             <label htmlFor="b-acct" className="mb-1 block text-xs font-medium">10-digit Account Number *</label>
-            <div className="flex gap-2">
-              <input
-                id="b-acct"
-                maxLength={10}
-                value={bForm.account_number}
-                onChange={(e) => setBForm({ ...bForm, account_number: e.target.value.replace(/\D/g, ''), account_name: '' })}
-                className="flex-1 rounded-xl border border-[#D0D5DD] px-3 py-2 font-mono text-sm"
-              />
-              <button
-                type="button"
-                disabled={resolvingBank}
-                onClick={handleResolveBank}
-                className="rounded-xl border border-[#D0D5DD] px-3 py-2 text-xs font-semibold hover:bg-[#FAF9F6]"
-              >
-                {resolvingBank ? 'Checking...' : 'Verify Account'}
-              </button>
-            </div>
+            <input
+              id="b-acct"
+              maxLength={10}
+              placeholder="Enter 10-digit account number"
+              value={bForm.account_number}
+              onChange={(e) => setBForm({ ...bForm, account_number: e.target.value.replace(/\D/g, ''), account_name: '' })}
+              className="w-full rounded-xl border border-[#D0D5DD] px-3 py-2 font-mono text-sm"
+            />
+            {resolvingBank && (
+              <p className="mt-1.5 text-xs text-[#727A90]">Looking up account name...</p>
+            )}
           </div>
+          {resolveError && <AlertBanner variant="error" message={resolveError} />}
           {bForm.account_name && (
-            <AlertBanner variant="success" title="Resolved Account Name" message={bForm.account_name} />
+            <AlertBanner variant="success" title="Account Name" message={bForm.account_name} />
           )}
           <div>
             <label htmlFor="b-narr" className="mb-1 block text-xs font-medium">Default Narration (optional)</label>
@@ -571,15 +548,17 @@ export function DestinationsPage() {
           <div className="flex flex-col gap-2 pt-2 sm:flex-row">
             <button
               type="button"
+              disabled={resolvingBank || !bForm.account_name || !bForm.name.trim()}
               onClick={() => void handleSaveBeneficiary(false)}
-              className="flex-1 rounded-xl border border-[#D0D5DD] py-2.5 text-sm font-semibold text-[#171918]"
+              className="flex-1 rounded-xl border border-[#D0D5DD] py-2.5 text-sm font-semibold text-[#171918] disabled:opacity-50"
             >
               Save Beneficiary
             </button>
             <button
               type="button"
+              disabled={resolvingBank || !bForm.account_name || !bForm.name.trim()}
               onClick={() => void handleSaveBeneficiary(true)}
-              className="flex-1 rounded-xl bg-[#33A7F5] py-2.5 text-sm font-semibold text-white"
+              className="flex-1 rounded-xl bg-[#33A7F5] py-2.5 text-sm font-semibold text-white disabled:opacity-50"
             >
               Save & Create Split Rule
             </button>
