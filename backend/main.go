@@ -73,11 +73,12 @@ func main() {
 	log.Println("Connected to Supabase PostgreSQL and verified schema migrations")
 
 	router := adapters.NewProviderRouter(cfg)
-	var emailAdapter ports.EmailProvider = notifications.NewResendEmailAdapter(cfg.ResendAPIKey, cfg.ResendFromEmail)
+	var baseEmail ports.EmailProvider = notifications.NewResendEmailAdapter(cfg.ResendAPIKey, cfg.ResendFromEmail)
 	if cfg.BrevoAPIKey != "" {
-		emailAdapter = notifications.NewBrevoEmailAdapter(cfg.BrevoAPIKey, cfg.BrevoFromEmail)
+		baseEmail = notifications.NewBrevoEmailAdapter(cfg.BrevoAPIKey, cfg.BrevoFromEmail)
 		log.Println("Using Brevo transactional email adapter")
 	}
+	emailAdapter := notifications.NewAsyncEmailAdapter(baseEmail)
 
 	authService := core.NewAuthService(pool, cfg.JWTSecret)
 	kycService := core.NewKycService(pool, authService, router, router, emailAdapter)
