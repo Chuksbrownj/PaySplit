@@ -1,4 +1,7 @@
-const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) || 'http://localhost:8080';
+// Route Vercel requests through same-origin /api proxy to avoid CORS and ISP blocks.
+const rawApiBase = (import.meta.env.VITE_API_URL as string | undefined) || '';
+const isVercelHost = typeof window !== 'undefined' && window.location.hostname.endsWith('.vercel.app');
+const API_BASE = isVercelHost ? '' : rawApiBase || 'http://localhost:8080';
 
 export const TOKEN_KEY = 'paysplit_token';
 
