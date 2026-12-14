@@ -2,6 +2,11 @@
 
 PaySplit is an end-to-end fintech application that receives incoming salary payments into a dedicated virtual collection account and automatically distributes funds across purpose-based Wallets and external Beneficiaries according to priority-ordered split rules.
 
+## Live Deployment & Docs
+- **Web App (Vercel):** https://pay-split-two.vercel.app
+- **API Health Check:** https://pay-split-two.vercel.app/health
+- **OpenAPI 3.0 Spec:** https://pay-split-two.vercel.app/api/openapi.yaml
+
 ## Architecture Overview
 
 - **Hexagonal Backend (`backend/` — Go 1.26):**
@@ -65,6 +70,10 @@ UPDATE public.profiles SET role = 'admin' WHERE email = 'admin@paysplit.dev';
 4. Update `FRONTEND_URL` on Render to `https://<your-vercel-app>.vercel.app` so CORS permits browser requests.
 5. (Optional) In **Paystack Dashboard → Settings → API Keys & Webhooks**, set your Test Webhook URL to `https://<your-render-service>.onrender.com/api/webhooks/paystack`.
 6. Vercel proxies `/api/*` and `/health` via `frontend/vercel.json` directly to the Render backend to avoid cross-origin issues and ISP routing drops.
+
+### Scheduled Reconciliation & Keep-Alive (`cron-job.org` Free Tier)
+- **Keep-Alive:** `GET https://<your-render-service>.onrender.com/health` every 10 minutes to prevent free-tier cold starts.
+- **Reconciliation & Reminders:** `POST https://<your-render-service>.onrender.com/api/cron/reconcile-and-remind` daily with header `X-Cron-Secret: <CRON_SECRET>` to reconcile pending transfers and send upcoming salary reminders.
 
 ## Troubleshooting: Accessing the Live Vercel URL on Restricted ISPs
 
