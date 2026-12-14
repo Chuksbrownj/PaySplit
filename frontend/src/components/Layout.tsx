@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeftRight,
@@ -22,11 +22,19 @@ import { formatDateTime } from '../lib/format';
 
 export function PaySplitLogo({ dark = false }: { dark?: boolean }) {
   return (
-    <div className="flex items-center gap-2.5">
-      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#33A7F5] text-white font-bold shadow-sm">
-        P
-      </div>
-      <span className={`font-[family-name:var(--font-display)] text-lg font-bold tracking-tight ${dark ? 'text-white' : 'text-[#171918]'}`}>
+    <div className="flex items-center gap-[9px]">
+      <img
+        src="/paysplit-logo.svg"
+        alt=""
+        width={30}
+        height={30}
+        className="h-[30px] w-[30px] shrink-0"
+      />
+      <span
+        className={`font-medium text-[16px] leading-normal tracking-tight whitespace-nowrap ${
+          dark ? 'text-white' : 'text-[#171918]'
+        }`}
+      >
         Paysplit
       </span>
     </div>
@@ -46,19 +54,30 @@ export function AppLayout({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [destOpen, setDestOpen] = useState(true);
-  const [settingsOpen, setSettingsOpen] = useState(
-    () => location.pathname === '/settings' || location.pathname === '/kyc',
-  );
+  const [openGroup, setOpenGroup] = useState<'destinations' | 'settings' | null>(null);
+  const navRef = useRef<HTMLElement | null>(null);
 
   const isAdmin = user?.role === 'admin';
   const kycIncomplete = !isAdmin && user?.kyc_status !== 'approved';
   const activeDestTab = new URLSearchParams(location.search).get('tab') === 'beneficiaries' ? 'beneficiaries' : 'wallets';
+  const destOpen = openGroup === 'destinations';
+  const settingsOpen = openGroup === 'settings';
 
+  // Auto-close sub-menus on route navigation.
   useEffect(() => {
-    if (location.pathname === '/destinations') setDestOpen(true);
-    if (location.pathname === '/settings' || location.pathname === '/kyc') setSettingsOpen(true);
-  }, [location.pathname]);
+    setOpenGroup(null);
+  }, [location.pathname, location.search]);
+
+  // Auto-close sub-menus when clicking outside the sidebar.
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+        setOpenGroup(null);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   useEffect(() => {
     if (!user) return;
@@ -109,6 +128,7 @@ export function AppLayout({
       )}
 
       <aside
+        ref={navRef}
         aria-label="Primary navigation"
         className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-[#E4E4E4] bg-white transition-transform lg:translate-x-0 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
@@ -176,10 +196,10 @@ export function AppLayout({
               <div>
                 <button
                   type="button"
-                  onClick={() => setDestOpen((v) => !v)}
+                  onClick={() => setOpenGroup((g) => (g === 'destinations' ? null : 'destinations'))}
                   className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-[#33A7F5] ${
                     location.pathname === '/destinations'
-                      ? 'text-[#17415D] font-semibold'
+                      ? 'bg-[#EAF6FF] text-[#17415D] font-semibold'
                       : 'text-[#555653] hover:bg-[#FAF9F6] hover:text-[#171918]'
                   }`}
                 >
@@ -193,7 +213,10 @@ export function AppLayout({
                   <div className="mt-1 space-y-1 pl-7">
                     <Link
                       to="/destinations?tab=wallets"
-                      onClick={() => setSidebarOpen(false)}
+                      onClick={() => {
+                        setOpenGroup(null);
+                        setSidebarOpen(false);
+                      }}
                       className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors ${
                         location.pathname === '/destinations' && activeDestTab === 'wallets'
                           ? 'bg-[#EAF6FF] text-[#17415D] font-semibold'
@@ -205,7 +228,10 @@ export function AppLayout({
                     </Link>
                     <Link
                       to="/destinations?tab=beneficiaries"
-                      onClick={() => setSidebarOpen(false)}
+                      onClick={() => {
+                        setOpenGroup(null);
+                        setSidebarOpen(false);
+                      }}
                       className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors ${
                         location.pathname === '/destinations' && activeDestTab === 'beneficiaries'
                           ? 'bg-[#EAF6FF] text-[#17415D] font-semibold'
@@ -252,10 +278,10 @@ export function AppLayout({
               <div>
                 <button
                   type="button"
-                  onClick={() => setSettingsOpen((v) => !v)}
+                  onClick={() => setOpenGroup((g) => (g === 'settings' ? null : 'settings'))}
                   className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-[#33A7F5] ${
                     location.pathname === '/settings' || location.pathname === '/kyc'
-                      ? 'text-[#17415D] font-semibold'
+                      ? 'bg-[#EAF6FF] text-[#17415D] font-semibold'
                       : 'text-[#555653] hover:bg-[#FAF9F6] hover:text-[#171918]'
                   }`}
                 >
@@ -272,7 +298,10 @@ export function AppLayout({
                   <div className="mt-1 space-y-1 pl-7">
                     <NavLink
                       to="/settings"
-                      onClick={() => setSidebarOpen(false)}
+                      onClick={() => {
+                        setOpenGroup(null);
+                        setSidebarOpen(false);
+                      }}
                       className={({ isActive }) =>
                         `flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors ${
                           isActive
@@ -286,7 +315,10 @@ export function AppLayout({
                     </NavLink>
                     <NavLink
                       to="/kyc"
-                      onClick={() => setSidebarOpen(false)}
+                      onClick={() => {
+                        setOpenGroup(null);
+                        setSidebarOpen(false);
+                      }}
                       className={({ isActive }) =>
                         `flex items-center justify-between rounded-xl px-3 py-2 text-sm transition-colors ${
                           isActive
