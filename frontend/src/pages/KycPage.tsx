@@ -4,6 +4,7 @@ import { AppLayout } from '../components/Layout';
 import { AlertBanner, Card, LoadingState, StatusBadge } from '../components/UI';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../lib/api';
+import { buildFullPhone, COUNTRIES, extractLocalPhone, getCountryByCode } from '../lib/countries';
 import { formatNaira } from '../lib/format';
 import type { KycOverview, UserProfile } from '../types/api';
 
@@ -15,7 +16,7 @@ export function KycPage() {
   const [success, setSuccess] = useState('');
 
   const [countryCode, setCountryCode] = useState(user?.country_code || 'NG');
-  const [phoneNumber, setPhoneNumber] = useState(user?.phone_number || '');
+  const [localPhone, setLocalPhone] = useState('');
   const [payDay, setPayDay] = useState(user?.pay_day_of_month || 25);
   const [savingProfile, setSavingProfile] = useState(false);
 
@@ -31,12 +32,14 @@ export function KycPage() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
+  const selectedCountry = getCountryByCode(countryCode);
+
   const loadOverview = async () => {
     try {
       const res = await apiRequest<KycOverview>('/api/kyc/status');
       setOverview(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load KYC status');
+      setError(err instanceof Error ? err.message : 'Unable to load verification status');
     } finally {
       setLoading(false);
     }
@@ -51,8 +54,10 @@ export function KycPage() {
 
   useEffect(() => {
     if (user) {
-      setCountryCode(user.country_code || 'NG');
-      setPhoneNumber(user.phone_number || '');
+      const cc = user.country_code || 'NG';
+      const country = getCountryByCode(cc);
+      setCountryCode(cc);
+      setLocalPhone(extractLocalPhone(user.phone_number, country.dialCode));
       setPayDay(user.pay_day_of_month || 25);
     }
   }, [user]);
@@ -63,17 +68,18 @@ export function KycPage() {
     setSuccess('');
     setSavingProfile(true);
     try {
+      const fullPhone = buildFullPhone(selectedCountry.dialCode, localPhone);
       await apiRequest<{ user: UserProfile }>('/api/profile', {
         method: 'PUT',
         body: JSON.stringify({
           country_code: countryCode,
-          phone_number: phoneNumber,
+          phone_number: fullPhone,
           pay_day_of_month: Number(payDay),
         }),
       });
       await refreshProfile();
       await loadOverview();
-      setSuccess('Profile and country preferences saved.');
+      setSuccess('Profile and country details saved.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save profile');
     } finally {
@@ -248,25 +254,32 @@ export function KycPage() {
                   onChange={(e) => setCountryCode(e.target.value)}
                   className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3.5 py-2.5 text-sm focus:border-[#33A7F5] focus:outline-none"
                 >
-                  <option value="NG">Nigeria (NIN / BVN via Dojah)</option>
-                  <option value="US">United States (International via Persona)</option>
-                  <option value="GB">United Kingdom (International via Persona)</option>
-                  <option value="CA">Canada (International via Persona)</option>
-                  <option value="DE">Germany (International via Persona)</option>
+                  {COUNTRIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.flag} {c.name}
+                    </option>
+                  ))}
                 </select>
               </div>
               <div>
                 <label htmlFor="kyc-phone" className="mb-1 block text-xs font-medium text-[#171918]">
                   Phone number *
                 </label>
-                <input
-                  id="kyc-phone"
-                  required
-                  placeholder={isNigeria ? '08031234567' : '+14155550100'}
-                  value={phoneNumber}
-                  onChange={(e) => setPhoneNumber(e.target.value)}
-                  className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm focus:border-[#33A7F5] focus:outline-none"
-                />
+                <div className="flex overflow-hidden rounded-xl border border-[#D0D5DD] focus-within:border-[#33A7F5]">
+                  <span className="flex items-center gap-1.5 border-r border-[#E4E4E4] bg-[#FAF9F6] px-3 text-sm font-medium text-[#171918]">
+                    <span>{selectedCountry.flag}</span>
+                    <span>{selectedCountry.dialCode}</span>
+                  </span>
+                  <input
+                    id="kyc-phone"
+                    type="tel"
+                    required
+                    placeholder={selectedCountry.placeholder}
+                    value={localPhone}
+                    onChange={(e) => setLocalPhone(e.target.value.replace(/[^\d\s-]/g, ''))}
+                    className="w-full px-3.5 py-2.5 text-sm focus:outline-none"
+                  />
+                </div>
               </div>
               <div>
                 <label htmlFor="kyc-payday" className="mb-1 block text-xs font-medium text-[#171918]">
@@ -297,7 +310,7 @@ export function KycPage() {
             <div className="mb-4 flex items-center gap-2">
               <ShieldCheck className="h-5 w-5 text-[#33A7F5]" />
               <h3 className="text-base font-semibold text-[#171918]">
-                Step 2 · {isNigeria ? 'Nigeria Identity (Dojah)' : 'International Identity (Persona)'}
+                Step 2 · {selectedCountry.flag} {selectedCountry.name} Identity Verification
               </h3>
             </div>
 
@@ -306,8 +319,8 @@ export function KycPage() {
                 <div className="flex items-center gap-2 rounded-xl bg-[#EEF5F0] p-4 text-sm text-[#0F9523]">
                   <CheckCircle2 className="h-5 w-5 shrink-0" />
                   <span>
-                    Verified with {overview?.latest_record?.provider?.toUpperCase()} ({overview?.latest_record?.id_type} ending in{' '}
-                    {overview?.latest_record?.id_last4}).
+                    Identity verified ({overview?.latest_record?.id_type || 'ID'} ending in{' '}
+                    {overview?.latest_record?.id_last4 || '****'}).
                   </span>
                 </div>
 
@@ -376,7 +389,7 @@ export function KycPage() {
                     className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 font-mono text-sm focus:border-[#33A7F5] focus:outline-none"
                   />
                   <p className="mt-1 text-[11px] text-[#727A90]">
-                    Only the last 4 digits are retained. Dojah sandbox test values: NIN 70123456789 / BVN 22222222222.
+                    For your privacy, only the last 4 digits are retained after verification.
                   </p>
                 </div>
 
@@ -421,7 +434,7 @@ export function KycPage() {
                   disabled={submittingKyc || !user?.phone_number}
                   className="w-full rounded-xl bg-[#33A7F5] py-2.5 text-sm font-semibold text-white hover:bg-[#2393df] disabled:opacity-60"
                 >
-                  {submittingKyc ? 'Verifying with Dojah...' : 'Verify Identity & Liveness'}
+                  {submittingKyc ? 'Verifying Identity...' : 'Verify Identity & Liveness'}
                 </button>
               </form>
             ) : (
@@ -454,19 +467,19 @@ export function KycPage() {
                   disabled={submittingKyc || !user?.phone_number}
                   className="w-full rounded-xl bg-[#33A7F5] py-2.5 text-sm font-semibold text-white hover:bg-[#2393df] disabled:opacity-60"
                 >
-                  {submittingKyc ? 'Starting Persona Session...' : 'Start Persona Identity Check'}
+                  {submittingKyc ? 'Starting Verification Session...' : 'Start Identity & Liveness Check'}
                 </button>
                 {overview?.latest_record?.hosted_url && (
                   <div className="rounded-xl border border-[#BAE2FD] bg-[#EAF6FF] p-4 text-sm text-[#17415D]">
-                    <p className="font-semibold">Persona Verification Session Ready</p>
-                    <p className="mt-1 text-xs">{overview.latest_record.next_step}</p>
+                    <p className="font-semibold">Verification Session Ready</p>
+                    <p className="mt-1 text-xs">Complete document and selfie liveness verification in the secure window, then click Refresh Status.</p>
                     <a
                       href={overview.latest_record.hosted_url}
                       target="_blank"
                       rel="noreferrer"
                       className="mt-3 inline-block rounded-lg bg-[#33A7F5] px-4 py-2 text-xs font-semibold text-white"
                     >
-                      Open Persona Verification Window
+                      Open Verification Window
                     </a>
                   </div>
                 )}

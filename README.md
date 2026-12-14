@@ -6,7 +6,7 @@ PaySplit is an end-to-end fintech application that receives incoming salary paym
 
 - **Hexagonal Backend (`backend/` — Go 1.26):**
   - `internal/ports`: Vendor-neutral interfaces (`VerificationProvider`, `PaymentProvider`, `EmailProvider`).
-  - `internal/adapters`: Regional KYC adapters (**Dojah** for Nigeria NIN/BVN + selfie liveness, **Persona** for international KYC), **Paystack** payments (dedicated virtual accounts, bank resolution, recipients, transfers, HMAC-SHA512 webhooks), and **Resend** transactional emails.
+  - `internal/adapters`: Regional KYC adapters (**Dojah** for Nigeria NIN/BVN + selfie liveness, **Persona** for international KYC), **Paystack** payments (dedicated virtual accounts, bank resolution, recipients, transfers, HMAC-SHA512 webhooks), and **Brevo** (with Resend fallback) asynchronous transactional emails.
   - `internal/core`: Zero-vendor-dependency business logic—pure `int64` Kobo + Basis-Points split engine (`CalculateSplitPlan`), immutable double-entry ledger, idempotent transfer reconciliation, PDF receipt & CSV/PDF statement generation, and Admin portal services.
   - `internal/handlers`: REST API endpoints, JWT/role/KYC middleware, and per-IP sliding-window rate limiting.
   - `openapi.yaml`: OpenAPI 3.0 specification (also served live at `GET /api/openapi.yaml`).
@@ -26,7 +26,7 @@ PaySplit is an end-to-end fintech application that receives incoming salary paym
 ```bash
 cd backend
 cp .env.example .env
-# Fill in DATABASE_URL, JWT_SECRET, PAYSTACK_SECRET_KEY, DOJAH_APP_ID, DOJAH_SECRET_KEY, PERSONA_API_KEY, PERSONA_TEMPLATE_ID, RESEND_API_KEY
+# Fill in DATABASE_URL, JWT_SECRET, PAYSTACK_SECRET_KEY, DOJAH_APP_ID, DOJAH_SECRET_KEY, PERSONA_API_KEY, PERSONA_TEMPLATE_ID, BREVO_API_KEY, BREVO_FROM_EMAIL
 go mod tidy
 go test -v ./...
 go run main.go
@@ -64,3 +64,21 @@ UPDATE public.profiles SET role = 'admin' WHERE email = 'admin@paysplit.dev';
 3. Add environment variable `VITE_API_URL=https://<your-render-service>.onrender.com`.
 4. Update `FRONTEND_URL` on Render to `https://<your-vercel-app>.vercel.app` so CORS permits browser requests.
 5. (Optional) In **Paystack Dashboard → Settings → API Keys & Webhooks**, set your Test Webhook URL to `https://<your-render-service>.onrender.com/api/webhooks/paystack`.
+6. Vercel proxies `/api/*` and `/health` via `frontend/vercel.json` directly to the Render backend to avoid cross-origin issues and ISP routing drops.
+
+## Troubleshooting: Accessing the Live Vercel URL on Restricted ISPs
+
+Some ISPs intermittently time out when DNS resolves `pay-split-two.vercel.app` to Vercel's newer Anycast IP ranges (`216.198.79.x` / `64.29.17.x`). If the live site shows `ERR_TIMED_OUT` in your browser, you can either use a VPN or pin `pay-split-two.vercel.app` to Vercel's standard Anycast IP (`76.76.21.21`):
+
+### Linux / macOS
+```bash
+echo "76.76.21.21 pay-split-two.vercel.app" | sudo tee -a /etc/hosts
+```
+
+### Windows (Run Notepad as Administrator)
+Open `C:\Windows\System32\drivers\etc\hosts` and append:
+```text
+76.76.21.21 pay-split-two.vercel.app
+```
+
+Then turn **Use secure DNS** / **DNS over HTTPS** off in your browser settings so it respects your system hosts file, and reload `https://pay-split-two.vercel.app`.
