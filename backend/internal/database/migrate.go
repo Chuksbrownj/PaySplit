@@ -40,6 +40,9 @@ func Migrate(pool *pgxpool.Pool) error {
 		`ALTER TABLE public.beneficiaries
 			ADD COLUMN IF NOT EXISTS is_archived BOOLEAN NOT NULL DEFAULT FALSE`,
 
+		`ALTER TABLE public.split_rules
+			ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE`,
+
 		`ALTER TABLE public.pay_cycles
 			ADD COLUMN IF NOT EXISTS provider_reference TEXT,
 			ADD COLUMN IF NOT EXISTS initiated_by_admin_id UUID REFERENCES public.profiles(id),

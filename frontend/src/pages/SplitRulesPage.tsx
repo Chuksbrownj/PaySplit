@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Eye, Pause, Play, Plus, RefreshCw, RotateCcw, Sliders, Trash2 } from 'lucide-react';
 import { AppLayout } from '../components/Layout';
 import { AlertBanner, Card, EmptyState, LoadingState, Modal, StatusBadge } from '../components/UI';
@@ -432,18 +432,35 @@ export function SplitRulesPage() {
 
                 <div>
                   <label htmlFor="sr-dest" className="mb-1 block text-xs font-medium">Destination *</label>
-                  <select
-                    id="sr-dest"
-                    required
-                    value={form.destination_id}
-                    onChange={(e) => setForm({ ...form, destination_id: e.target.value })}
-                    className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3.5 py-2.5 text-sm"
-                  >
-                    <option value="">Select destination (1 rule max per destination)...</option>
-                    {availableDestinations.map((d) => (
-                      <option key={d.id} value={d.id}>{d.name}</option>
-                    ))}
-                  </select>
+                  {availableDestinations.length === 0 ? (
+                    <div className="rounded-xl border border-[#F5D6B5] bg-[#FFF8F1] p-3 text-xs text-[#9A4D09]">
+                      No available {form.destination_type === 'wallet' ? 'wallets' : 'beneficiaries'} without a rule yet.{' '}
+                      <Link
+                        to="/destinations"
+                        onClick={() => setModalOpen(false)}
+                        className="font-semibold text-[#17415D] underline"
+                      >
+                        Create one in Destinations first
+                      </Link>
+                      .
+                    </div>
+                  ) : (
+                    <select
+                      id="sr-dest"
+                      required
+                      value={form.destination_id}
+                      onChange={(e) => setForm({ ...form, destination_id: e.target.value })}
+                      className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3.5 py-2.5 text-sm"
+                    >
+                      <option value="">Choose a saved {form.destination_type}...</option>
+                      {availableDestinations.map((d) => (
+                        <option key={d.id} value={d.id}>{d.name}</option>
+                      ))}
+                    </select>
+                  )}
+                  <p className="mt-1 text-[11px] text-[#727A90]">
+                    Each Wallet or Beneficiary can have at most one split rule.
+                  </p>
                 </div>
               </>
             )}
@@ -473,6 +490,9 @@ export function SplitRulesPage() {
                   onChange={(e) => setForm({ ...form, priority: Number(e.target.value) })}
                   className="w-full rounded-xl border border-[#D0D5DD] px-3 py-2.5 text-sm"
                 />
+                <p className="mt-1 text-[11px] text-[#727A90]">
+                  1 runs first, 10 runs last.
+                </p>
               </div>
             </div>
 
@@ -503,10 +523,17 @@ export function SplitRulesPage() {
                   onChange={(e) => setForm({ ...form, percentage: e.target.value })}
                   className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm"
                 />
+                <p className="mt-1 text-[11px] text-[#727A90]">
+                  Calculated from your full original salary before higher-priority rules run.
+                </p>
               </div>
             )}
 
-            <button type="submit" className="w-full rounded-xl bg-[#33A7F5] py-2.5 text-sm font-semibold text-white">
+            <button
+              type="submit"
+              disabled={!editingRuleId && availableDestinations.length === 0}
+              className="w-full rounded-xl bg-[#33A7F5] py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+            >
               Review Rule
             </button>
           </form>
