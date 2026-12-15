@@ -23,4 +23,99 @@ body {
   font-family: var(--font-sans);
   background-color: var(--color-canvas);
   color: var(--color-ink);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* Global dark theme overrides matching PaySplit design tokens */
+html.dark {
+  color-scheme: dark;
+}
+
+html.dark body,
+html.dark .bg-\[\#FAF9F6\] {
+  background-color: #0f1419 !important;
+  color: #f1f5f9;
+}
+
+html.dark .bg-white,
+html.dark .bg-white\/95 {
+  background-color: #161d24 !important;
+}
+
+html.dark .bg-\[\#EAF6FF\],
+html.dark .bg-\[\#EAF6FF\]\/50,
+html.dark .bg-\[\#EAF6FF\]\/60 {
+  background-color: #132b3d !important;
+}
+
+html.dark .bg-\[\#EEF5F0\] {
+  background-color: #11291b !important;
+}
+
+html.dark .bg-\[\#FFF5EB\],
+html.dark .bg-\[\#FFF8F1\] {
+  background-color: #2c1e0f !important;
+}
+
+html.dark .bg-\[\#F7EDED\] {
+  background-color: #2e1515 !important;
+}
+
+html.dark .border-\[\#E4E4E4\],
+html.dark .border-\[\#D0D5DD\],
+html.dark .border-\[\#F1F1F1\],
+html.dark .divide-\[\#F1F1F1\] > :not(:last-child) {
+  border-color: #27323f !important;
+}
+
+html.dark .border-\[\#BAE2FD\] {
+  border-color: #1e4b6d !important;
+}
+
+html.dark .text-\[\#171918\] {
+  color: #f1f5f9 !important;
+}
+
+html.dark .text-\[\#555653\],
+html.dark .text-\[\#727A90\] {
+  color: #94a3b8 !important;
+}
+
+html.dark .text-\[\#17415D\] {
+  color: #7cc4fa !important;
+}
+
+html.dark .text-\[\#0F9523\],
+html.dark .text-\[\#0F6E1B\] {
+  color: #4ade80 !important;
+}
+
+html.dark .text-\[\#C86609\],
+html.dark .text-\[\#9A4B04\],
+html.dark .text-\[\#9A4D09\] {
+  color: #fbbf24 !important;
+}
+
+html.dark .text-\[\#C65948\],
+html.dark .text-\[\#9B2C20\] {
+  color: #f87171 !important;
+}
+
+html.dark input,
+html.dark select,
+html.dark textarea {
+  background-color: #111820 !important;
+  color: #f1f5f9 !important;
+  border-color: #2c3847 !important;
+}
+
+html.dark .hover\:bg-\[\#FAF9F6\]:hover,
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-white:hover {
+  background-color: #1f2933 !important;
+}
+
+html.dark .bg-\[\#171918\] {
+  background-color: #33a7f5 !important;
+  color: #ffffff !important;
 }

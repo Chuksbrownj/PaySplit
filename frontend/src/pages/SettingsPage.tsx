@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Copy, LogOut } from 'lucide-react';
+import { Copy, LogOut, Moon, Sun } from 'lucide-react';
 import { AppLayout } from '../components/Layout';
 import { AlertBanner, Card, StatusBadge } from '../components/UI';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../lib/api';
+import { applyTheme, getStoredTheme, type ThemeMode } from '../lib/theme';
 import type { KycOverview, NotificationPreferences, UserProfile } from '../types/api';
 
 export function SettingsPage() {
@@ -29,6 +30,13 @@ export function SettingsPage() {
   );
 
   const [pwd, setPwd] = useState({ current_password: '', new_password: '', confirm_password: '' });
+  const [theme, setTheme] = useState<ThemeMode>(() => getStoredTheme());
+
+  const handleToggleTheme = () => {
+    const next: ThemeMode = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    applyTheme(next);
+  };
 
   useEffect(() => {
     if (user) {
@@ -140,14 +148,25 @@ export function SettingsPage() {
                 <p className="truncate text-xs text-[#727A90]">{user?.email}</p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center gap-2 rounded-xl border border-[#ECCACA] bg-[#F7EDED] px-4 py-2 text-sm font-semibold text-[#C65948] hover:bg-[#f2dede]"
-            >
-              <LogOut className="h-4 w-4" />
-              Sign out
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={handleToggleTheme}
+                aria-label="Toggle dark mode"
+                className="inline-flex items-center gap-2 rounded-xl border border-[#E4E4E4] bg-[#FAF9F6] px-4 py-2 text-sm font-semibold text-[#171918] hover:bg-white"
+              >
+                {theme === 'dark' ? <Sun className="h-4 w-4 text-[#FF9538]" /> : <Moon className="h-4 w-4 text-[#33A7F5]" />}
+                {theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="inline-flex items-center gap-2 rounded-xl border border-[#ECCACA] bg-[#F7EDED] px-4 py-2 text-sm font-semibold text-[#C65948] hover:bg-[#f2dede]"
+              >
+                <LogOut className="h-4 w-4" />
+                Sign out
+              </button>
+            </div>
           </div>
         </Card>
 
