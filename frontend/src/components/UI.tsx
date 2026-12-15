@@ -26,12 +26,31 @@ export function StatusBadge({ status }: { status: string }) {
 export function Card({
   children,
   className = '',
+  onClick,
 }: {
   children: React.ReactNode;
   className?: string;
+  onClick?: () => void;
 }) {
   return (
-    <div className={`rounded-2xl border border-[#E4E4E4] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] ${className}`}>
+    <div
+      onClick={onClick}
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
+      className={`rounded-2xl border border-[#E4E4E4] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] ${
+        onClick ? 'cursor-pointer transition hover:border-[#33A7F5] hover:shadow-md focus:outline-none focus:ring-2 focus:ring-[#33A7F5]' : ''
+      } ${className}`}
+    >
       {children}
     </div>
   );

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ArrowLeftRight, Download, FileSpreadsheet, FileText, RefreshCw, RotateCcw } from 'lucide-react';
 import { AppLayout } from '../components/Layout';
 import { AlertBanner, Card, EmptyState, LoadingState, StatusBadge, SubPageView } from '../components/UI';
@@ -7,13 +8,14 @@ import { formatCategoryLabel, formatDateTime, formatNaira } from '../lib/format'
 import type { TransactionView } from '../types/api';
 
 export function TransactionsPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [transactions, setTransactions] = useState<TransactionView[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const [search, setSearch] = useState('');
-  const [category, setCategory] = useState('all');
+  const [category, setCategory] = useState(() => searchParams.get('category') || 'all');
   const [status, setStatus] = useState('all');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -47,6 +49,17 @@ export function TransactionsPage() {
   useEffect(() => {
     void loadTransactions();
   }, [loadTransactions]);
+
+  // Open a transaction directly when linked from the dashboard.
+  useEffect(() => {
+    const txId = searchParams.get('txId');
+    if (txId) {
+      apiRequest<{ transaction: TransactionView }>(`/api/transactions/${txId}`)
+        .then((res) => setSelectedTx(res.transaction))
+        .catch(() => {});
+      setSearchParams({});
+    }
+  }, [searchParams, setSearchParams]);
 
   const handleStatement = async (kind: 'csv' | 'pdf') => {
     setDownloading(true);
@@ -263,7 +276,11 @@ export function TransactionsPage() {
                   </thead>
                   <tbody className="divide-y divide-[#F1F1F1]">
                     {transactions.map((tx) => (
-                      <tr key={tx.id} className="hover:bg-[#FAF9F6]">
+                      <tr
+                        key={tx.id}
+                        onClick={() => setSelectedTx(tx)}
+                        className="cursor-pointer transition hover:bg-[#FAF9F6]"
+                      >
                         <td className="py-3 pr-4 font-mono text-xs text-[#555653]">{tx.reference}</td>
                         <td className="py-3 pr-4 text-xs font-medium">{formatCategoryLabel(tx.category)}</td>
                         <td className="py-3 pr-4">
@@ -278,13 +295,7 @@ export function TransactionsPage() {
                           {formatNaira(tx.amount_kobo)}
                         </td>
                         <td className="py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedTx(tx)}
-                            className="text-xs font-semibold text-[#33A7F5] hover:underline"
-                          >
-                            View
-                          </button>
+                          <span className="text-xs font-semibold text-[#33A7F5]">View →</span>
                         </td>
                       </tr>
                     ))}

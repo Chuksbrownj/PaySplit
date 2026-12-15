@@ -4,10 +4,8 @@ import {
   ArrowLeftRight,
   Bell,
   Check,
-  ChevronDown,
   LayoutDashboard,
   Settings,
-  ShieldCheck,
   Sliders,
   Users,
   Wallet,
@@ -52,32 +50,25 @@ export function AppLayout({
   const [sidebarHovered, setSidebarHovered] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [openGroup, setOpenGroup] = useState<'destinations' | 'settings' | null>(null);
   const navRef = useRef<HTMLElement | null>(null);
 
   const isAdmin = user?.role === 'admin';
   const kycIncomplete = !isAdmin && user?.kyc_status !== 'approved';
-  const activeDestTab = new URLSearchParams(location.search).get('tab') === 'beneficiaries' ? 'beneficiaries' : 'wallets';
   const isExpanded = sidebarHovered;
-  const destOpen = isExpanded && openGroup === 'destinations';
-  const settingsOpen = isExpanded && openGroup === 'settings';
 
   const closeMenu = () => {
-    setOpenGroup(null);
     setSidebarHovered(false);
   };
 
-  // Auto-close sidebar and sub-menus on route navigation.
+  // Auto-close sidebar on route navigation.
   useEffect(() => {
-    setOpenGroup(null);
     setSidebarHovered(false);
   }, [location.pathname, location.search]);
 
-  // Auto-close sidebar and sub-menus when clicking outside.
+  // Auto-close sidebar when clicking outside.
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (navRef.current && !navRef.current.contains(e.target as Node)) {
-        setOpenGroup(null);
         setSidebarHovered(false);
       }
     };
@@ -124,10 +115,7 @@ export function AppLayout({
         ref={navRef}
         aria-label="Primary navigation"
         onMouseEnter={() => setSidebarHovered(true)}
-        onMouseLeave={() => {
-          setSidebarHovered(false);
-          setOpenGroup(null);
-        }}
+        onMouseLeave={() => setSidebarHovered(false)}
         className={`fixed inset-y-0 left-0 z-50 hidden flex-col overflow-hidden border-r border-[#E4E4E4] bg-white transition-all duration-200 lg:flex ${
           isExpanded ? 'w-64 shadow-xl' : 'w-[72px]'
         }`}
@@ -191,59 +179,21 @@ export function AppLayout({
                 {isExpanded && <span className="truncate">Dashboard</span>}
               </NavLink>
 
-              <div>
-                <button
-                  type="button"
-                  title="Destinations"
-                  onClick={() => {
-                    if (!isExpanded) setSidebarHovered(true);
-                    setOpenGroup((g) => (g === 'destinations' ? null : 'destinations'));
-                  }}
-                  className={`flex w-full items-center rounded-xl py-2.5 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-[#33A7F5] ${
-                    isExpanded ? 'justify-between px-3.5' : 'justify-center px-2'
-                  } ${
-                    location.pathname === '/destinations'
-                      ? 'bg-[#EAF6FF] text-[#17415D] font-semibold'
-                      : 'text-[#555653] hover:bg-[#FAF9F6] hover:text-[#171918]'
-                  }`}
-                >
-                  <span className="flex items-center gap-3">
-                    <Wallet className="h-4 w-4 shrink-0" />
-                    {isExpanded && <span className="truncate">Destinations</span>}
-                  </span>
-                  {isExpanded && (
-                    <ChevronDown className={`h-4 w-4 transition-transform ${destOpen ? 'rotate-180' : ''}`} />
-                  )}
-                </button>
-                {destOpen && (
-                  <div className="mt-1 space-y-1 pl-7">
-                    <Link
-                      to="/destinations?tab=wallets"
-                      onClick={closeMenu}
-                      className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors ${
-                        location.pathname === '/destinations' && activeDestTab === 'wallets'
-                          ? 'bg-[#EAF6FF] text-[#17415D] font-semibold'
-                          : 'text-[#555653] hover:bg-[#FAF9F6] hover:text-[#171918]'
-                      }`}
-                    >
-                      <Wallet className="h-3.5 w-3.5 shrink-0" />
-                      Wallets
-                    </Link>
-                    <Link
-                      to="/destinations?tab=beneficiaries"
-                      onClick={closeMenu}
-                      className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors ${
-                        location.pathname === '/destinations' && activeDestTab === 'beneficiaries'
-                          ? 'bg-[#EAF6FF] text-[#17415D] font-semibold'
-                          : 'text-[#555653] hover:bg-[#FAF9F6] hover:text-[#171918]'
-                      }`}
-                    >
-                      <Users className="h-3.5 w-3.5 shrink-0" />
-                      Beneficiaries
-                    </Link>
-                  </div>
-                )}
-              </div>
+              <Link
+                to="/destinations"
+                title="Destinations"
+                onClick={closeMenu}
+                className={`flex items-center rounded-xl py-2.5 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-[#33A7F5] ${
+                  isExpanded ? 'gap-3 px-3.5' : 'justify-center px-2'
+                } ${
+                  location.pathname === '/destinations'
+                    ? 'bg-[#EAF6FF] text-[#17415D] font-semibold'
+                    : 'text-[#555653] hover:bg-[#FAF9F6] hover:text-[#171918]'
+                }`}
+              >
+                <Wallet className="h-4 w-4 shrink-0" />
+                {isExpanded && <span className="truncate">Destinations</span>}
+              </Link>
 
               <NavLink
                 to="/split-rules"
@@ -281,76 +231,27 @@ export function AppLayout({
                 {isExpanded && <span className="truncate">Transactions</span>}
               </NavLink>
 
-              <div>
-                <button
-                  type="button"
-                  title="Settings"
-                  onClick={() => {
-                    if (!isExpanded) setSidebarHovered(true);
-                    setOpenGroup((g) => (g === 'settings' ? null : 'settings'));
-                  }}
-                  className={`relative flex w-full items-center rounded-xl py-2.5 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-[#33A7F5] ${
-                    isExpanded ? 'justify-between px-3.5' : 'justify-center px-2'
-                  } ${
-                    location.pathname === '/settings' || location.pathname === '/kyc'
-                      ? 'bg-[#EAF6FF] text-[#17415D] font-semibold'
-                      : 'text-[#555653] hover:bg-[#FAF9F6] hover:text-[#171918]'
-                  }`}
-                >
-                  <span className="flex items-center gap-3">
-                    <Settings className="h-4 w-4 shrink-0" />
-                    {isExpanded && <span className="truncate">Settings</span>}
-                    {kycIncomplete && (
-                      <span
-                        className={`h-2 w-2 rounded-full bg-[#FF9538] ${isExpanded ? '' : 'absolute right-2.5 top-2'}`}
-                        title="Verification incomplete"
-                      />
-                    )}
-                  </span>
-                  {isExpanded && (
-                    <ChevronDown className={`h-4 w-4 transition-transform ${settingsOpen ? 'rotate-180' : ''}`} />
-                  )}
-                </button>
-                {settingsOpen && (
-                  <div className="mt-1 space-y-1 pl-7">
-                    <NavLink
-                      to="/settings"
-                      onClick={closeMenu}
-                      className={({ isActive }) =>
-                        `flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors ${
-                          isActive
-                            ? 'bg-[#EAF6FF] text-[#17415D] font-semibold'
-                            : 'text-[#555653] hover:bg-[#FAF9F6] hover:text-[#171918]'
-                        }`
-                      }
-                    >
-                      <Settings className="h-3.5 w-3.5 shrink-0" />
-                      Profile & Preferences
-                    </NavLink>
-                    <NavLink
-                      to="/kyc"
-                      onClick={closeMenu}
-                      className={({ isActive }) =>
-                        `flex items-center justify-between rounded-xl px-3 py-2 text-sm transition-colors ${
-                          isActive
-                            ? 'bg-[#EAF6FF] text-[#17415D] font-semibold'
-                            : 'text-[#555653] hover:bg-[#FAF9F6] hover:text-[#171918]'
-                        }`
-                      }
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                        Verification
-                      </span>
-                      {kycIncomplete && (
-                        <span className="rounded-full bg-[#FFF5EB] px-1.5 py-0.5 text-[10px] font-semibold text-[#C86609]">
-                          Action
-                        </span>
-                      )}
-                    </NavLink>
-                  </div>
+              <Link
+                to="/settings"
+                title="Settings"
+                onClick={closeMenu}
+                className={`relative flex items-center rounded-xl py-2.5 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-[#33A7F5] ${
+                  isExpanded ? 'gap-3 px-3.5' : 'justify-center px-2'
+                } ${
+                  location.pathname === '/settings' || location.pathname === '/kyc'
+                    ? 'bg-[#EAF6FF] text-[#17415D] font-semibold'
+                    : 'text-[#555653] hover:bg-[#FAF9F6] hover:text-[#171918]'
+                }`}
+              >
+                <Settings className="h-4 w-4 shrink-0" />
+                {isExpanded && <span className="truncate">Settings</span>}
+                {kycIncomplete && (
+                  <span
+                    className={`h-2 w-2 rounded-full bg-[#FF9538] ${isExpanded ? '' : 'absolute right-2.5 top-2'}`}
+                    title="Verification incomplete"
+                  />
                 )}
-              </div>
+              </Link>
             </>
           )}
         </nav>

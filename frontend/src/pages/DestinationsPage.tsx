@@ -207,6 +207,17 @@ export function DestinationsPage() {
     setSelectedBeneficiary(null);
   }, [tab]);
 
+  // Open a wallet or beneficiary directly when linked via query params.
+  useEffect(() => {
+    const walletId = searchParams.get('walletId');
+    if (walletId) {
+      apiRequest<{ wallet: Wallet }>(`/api/wallets/${walletId}`)
+        .then((res) => setSelectedWallet(res.wallet))
+        .catch(() => {});
+      setSearchParams({ tab: 'wallets' });
+    }
+  }, [searchParams, setSearchParams]);
+
   if (loading) {
     return (
       <AppLayout title={tab === 'wallets' ? 'Wallets' : 'Beneficiaries'}>
@@ -620,7 +631,14 @@ export function DestinationsPage() {
           ) : (
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {wallets.map((w) => (
-                <Card key={w.id} className="flex flex-col justify-between">
+                <Card
+                  key={w.id}
+                  onClick={async () => {
+                    const res = await apiRequest<{ wallet: Wallet }>(`/api/wallets/${w.id}`);
+                    setSelectedWallet(res.wallet);
+                  }}
+                  className="flex flex-col justify-between"
+                >
                   <div>
                     <div className="flex items-center justify-between">
                       <span className="rounded-full bg-[#FAF9F6] px-2.5 py-0.5 text-xs font-medium text-[#555653]">
@@ -650,16 +668,7 @@ export function DestinationsPage() {
 
                   <div className="mt-5 flex items-center justify-between border-t border-[#F1F1F1] pt-3 text-xs">
                     <span className="text-[#727A90]">Created {formatDate(w.created_at)}</span>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const res = await apiRequest<{ wallet: Wallet }>(`/api/wallets/${w.id}`);
-                        setSelectedWallet(res.wallet);
-                      }}
-                      className="font-semibold text-[#33A7F5] hover:underline"
-                    >
-                      View wallet
-                    </button>
+                    <span className="font-semibold text-[#33A7F5]">View wallet →</span>
                   </div>
                 </Card>
               ))}
@@ -674,7 +683,7 @@ export function DestinationsPage() {
         ) : (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {beneficiaries.map((b) => (
-              <Card key={b.id} className="flex flex-col justify-between">
+              <Card key={b.id} onClick={() => setSelectedBeneficiary(b)} className="flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between">
                     <span className="rounded-full bg-[#FAF9F6] px-2.5 py-0.5 text-xs font-medium text-[#555653]">
@@ -692,13 +701,7 @@ export function DestinationsPage() {
                 </div>
                 <div className="mt-5 flex items-center justify-between border-t border-[#F1F1F1] pt-3 text-xs">
                   <span className="text-[#727A90]">Added {formatDate(b.created_at)}</span>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedBeneficiary(b)}
-                    className="font-semibold text-[#33A7F5] hover:underline"
-                  >
-                    View details
-                  </button>
+                  <span className="font-semibold text-[#33A7F5]">View details →</span>
                 </div>
               </Card>
             ))}

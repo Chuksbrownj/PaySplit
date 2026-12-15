@@ -64,6 +64,7 @@ export function SplitRulesPage() {
     const destType = searchParams.get('destType');
     const destId = searchParams.get('destId');
     const editRuleId = searchParams.get('editRuleId');
+    const executionId = searchParams.get('executionId');
     if (destType && destId) {
       setEditingRuleId(null);
       setReviewStep(false);
@@ -81,6 +82,9 @@ export function SplitRulesPage() {
         openEditModal(target);
         setSearchParams({});
       }
+    } else if (executionId) {
+      void openExecutionDetail(executionId);
+      setSearchParams({});
     }
   }, [searchParams, rules, user?.kyc_status, setSearchParams]);
 
@@ -564,7 +568,11 @@ export function SplitRulesPage() {
                 </thead>
                 <tbody className="divide-y divide-[#F1F1F1]">
                   {filteredRules.map((rule) => (
-                    <tr key={rule.id}>
+                    <tr
+                      key={rule.id}
+                      onClick={() => openEditModal(rule)}
+                      className="cursor-pointer transition hover:bg-[#FAF9F6]"
+                    >
                       <td className="py-3 pr-4 font-bold text-[#17415D]">P{rule.priority}</td>
                       <td className="py-3 pr-4 font-semibold text-[#171918]">{rule.name}</td>
                       <td className="py-3 pr-4 text-[#555653]">
@@ -579,11 +587,11 @@ export function SplitRulesPage() {
                         <StatusBadge status={rule.status} />
                       </td>
                       <td className="py-3 text-right">
-                        <div className="inline-flex items-center gap-2">
+                        <div className="inline-flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                           <button
                             type="button"
                             onClick={() => openEditModal(rule)}
-                            className="rounded-lg border border-[#E4E4E4] px-2.5 py-1 text-xs font-medium hover:bg-[#FAF9F6]"
+                            className="rounded-lg border border-[#E4E4E4] px-2.5 py-1 text-xs font-medium hover:bg-white"
                           >
                             Edit
                           </button>
@@ -591,7 +599,7 @@ export function SplitRulesPage() {
                             type="button"
                             onClick={() => void toggleStatus(rule)}
                             aria-label={rule.status === 'active' ? 'Pause rule' : 'Resume rule'}
-                            className="rounded-lg border border-[#E4E4E4] p-1.5 text-[#555653] hover:bg-[#FAF9F6]"
+                            className="rounded-lg border border-[#E4E4E4] p-1.5 text-[#555653] hover:bg-white"
                           >
                             {rule.status === 'active' ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
                           </button>
@@ -622,7 +630,12 @@ export function SplitRulesPage() {
           ) : (
             <div className="space-y-3">
               {executions.map((ex) => (
-                <div key={ex.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4E4E4] p-4 text-sm">
+                <button
+                  key={ex.id}
+                  type="button"
+                  onClick={() => void openExecutionDetail(ex.id)}
+                  className="flex w-full flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4E4E4] p-4 text-left text-sm transition hover:border-[#33A7F5] hover:bg-[#FAF9F6]"
+                >
                   <div>
                     <p className="font-semibold text-[#171918]">
                       Salary Base: {formatNaira(ex.total_income_kobo)} · {ex.trigger_type.replace(/_/g, ' ')}
@@ -633,15 +646,11 @@ export function SplitRulesPage() {
                   </div>
                   <div className="flex items-center gap-3">
                     <StatusBadge status={ex.status} />
-                    <button
-                      type="button"
-                      onClick={() => void openExecutionDetail(ex.id)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-[#EAF6FF] px-3 py-1.5 text-xs font-semibold text-[#17415D]"
-                    >
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-[#EAF6FF] px-3 py-1.5 text-xs font-semibold text-[#17415D]">
                       <Eye className="h-3.5 w-3.5" /> Breakdown
-                    </button>
+                    </span>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           )}
