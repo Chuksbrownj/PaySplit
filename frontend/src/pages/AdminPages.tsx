@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Play, Search } from 'lucide-react';
 import { AppLayout } from '../components/Layout';
-import { AlertBanner, Card, EmptyState, LoadingState, Modal, StatusBadge } from '../components/UI';
+import { AlertBanner, Card, EmptyState, LoadingState, StatusBadge, SubPageView } from '../components/UI';
 import { apiRequest } from '../lib/api';
 import { formatBps, formatDate, formatDateTime, formatNaira, nairaToKobo } from '../lib/format';
 import type { AdminOverview, AdminSalaryTxItem, AdminUserDetail, AdminUserListItem, SplitExecution } from '../types/api';
@@ -189,6 +189,95 @@ export function AdminUsersPage() {
     }
   };
 
+  if (detail) {
+    return (
+      <AppLayout title={`${detail.profile.first_name} ${detail.profile.last_name}`}>
+        <div className="space-y-4">
+          {error && <AlertBanner variant="error" message={error} />}
+          <SubPageView
+            title={`${detail.profile.first_name} ${detail.profile.last_name}`}
+            backLabel="Back to Users"
+            onBack={() => setDetail(null)}
+          >
+            <div className="space-y-4 text-sm">
+              <div className="rounded-xl bg-[#FAF9F6] p-4 space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold">{detail.profile.email}</span>
+                  <StatusBadge status={detail.profile.kyc_status} />
+                </div>
+                <p className="text-xs text-[#727A90]">
+                  Salary Account: {detail.salary_account ? `${detail.salary_account.virtual_account_number} (${detail.salary_account.virtual_bank_name}) · Bal: ${formatNaira(detail.salary_account.balance_kobo)}` : 'Not provisioned'}
+                </p>
+                <p className="text-xs text-[#727A90]">
+                  Wallets: {detail.wallets.length} · Beneficiaries: {detail.beneficiaries.length} · Rules: {detail.split_rules.length}
+                </p>
+              </div>
+
+              {detail.split_rules.length > 0 && (
+                <div className="rounded-xl border border-[#E4E4E4] p-3">
+                  <p className="mb-2 text-xs font-semibold text-[#727A90]">Configured Split Rules</p>
+                  <div className="space-y-1.5 text-xs">
+                    {detail.split_rules.map((r) => (
+                      <div key={r.id} className="flex justify-between">
+                        <span>P{r.priority} · {r.name} ({r.destination_label})</span>
+                        <strong>
+                          {r.rule_type === 'fixed' ? formatNaira(r.fixed_amount_kobo) : formatBps(r.percentage_bps)} · {r.status}
+                        </strong>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {detail.profile.kyc_status === 'approved' && detail.salary_account ? (
+                <form onSubmit={handleTestPayIn} className="space-y-3 rounded-xl border border-[#BAE2FD] bg-[#EAF6FF]/50 p-4">
+                  <p className="text-xs font-semibold text-[#17415D]">Initiate Sandbox Salary Pay-In</p>
+                  <div className="flex gap-2">
+                    <input
+                      aria-label="Test salary amount in Naira"
+                      value={payInAmount}
+                      onChange={(e) => setPayInAmount(e.target.value)}
+                      placeholder="600000"
+                      className="flex-1 rounded-xl border border-[#D0D5DD] bg-white px-3 py-2 text-sm"
+                    />
+                    <button
+                      type="submit"
+                      disabled={payInRunning}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#33A7F5] px-4 py-2 text-xs font-semibold text-white"
+                    >
+                      <Play className="h-3.5 w-3.5" /> {payInRunning ? 'Running...' : 'Trigger Pay-In'}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <AlertBanner
+                  variant="warning"
+                  message="This user is ineligible for test pay-ins until KYC is approved and a salary account is provisioned."
+                />
+              )}
+
+              {payInResult && (
+                <div className="space-y-2 rounded-xl border border-[#CBE5D1] bg-[#EEF5F0] p-4 text-xs">
+                  <div className="flex justify-between font-semibold text-[#0F6E1B]">
+                    <span>Test Run Result ({payInResult.status})</span>
+                    <span>Allocated {formatNaira(payInResult.total_allocated_kobo)}</span>
+                  </div>
+                  {payInResult.allocations?.map((a) => (
+                    <div key={a.id} className="flex justify-between">
+                      <span>{a.rule_name} → {a.destination_label}</span>
+                      <span>{formatNaira(a.allocated_amount_kobo)} ({a.status})</span>
+                    </div>
+                  ))}
+                  <p className="pt-1 font-medium">Remainder in salary account: {formatNaira(payInResult.remainder_kobo)}</p>
+                </div>
+              )}
+            </div>
+          </SubPageView>
+        </div>
+      </AppLayout>
+    );
+  }
+
   return (
     <AppLayout title="Manage Users & Test Salary Pay-In">
       <div className="space-y-6">
@@ -263,88 +352,6 @@ export function AdminUsersPage() {
           )}
         </Card>
       </div>
-
-      <Modal
-        open={Boolean(detail)}
-        onClose={() => setDetail(null)}
-        title={detail ? `${detail.profile.first_name} ${detail.profile.last_name}` : 'User Detail'}
-      >
-        {detail && (
-          <div className="space-y-4 text-sm">
-            <div className="rounded-xl bg-[#FAF9F6] p-4 space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold">{detail.profile.email}</span>
-                <StatusBadge status={detail.profile.kyc_status} />
-              </div>
-              <p className="text-xs text-[#727A90]">
-                Salary Account: {detail.salary_account ? `${detail.salary_account.virtual_account_number} (${detail.salary_account.virtual_bank_name}) · Bal: ${formatNaira(detail.salary_account.balance_kobo)}` : 'Not provisioned'}
-              </p>
-              <p className="text-xs text-[#727A90]">
-                Wallets: {detail.wallets.length} · Beneficiaries: {detail.beneficiaries.length} · Rules: {detail.split_rules.length}
-              </p>
-            </div>
-
-            {detail.split_rules.length > 0 && (
-              <div className="rounded-xl border border-[#E4E4E4] p-3">
-                <p className="mb-2 text-xs font-semibold text-[#727A90]">Configured Split Rules</p>
-                <div className="space-y-1.5 text-xs">
-                  {detail.split_rules.map((r) => (
-                    <div key={r.id} className="flex justify-between">
-                      <span>P{r.priority} · {r.name} ({r.destination_label})</span>
-                      <strong>
-                        {r.rule_type === 'fixed' ? formatNaira(r.fixed_amount_kobo) : formatBps(r.percentage_bps)} · {r.status}
-                      </strong>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {detail.profile.kyc_status === 'approved' && detail.salary_account ? (
-              <form onSubmit={handleTestPayIn} className="space-y-3 rounded-xl border border-[#BAE2FD] bg-[#EAF6FF]/50 p-4">
-                <p className="text-xs font-semibold text-[#17415D]">Initiate Sandbox Salary Pay-In</p>
-                <div className="flex gap-2">
-                  <input
-                    aria-label="Test salary amount in Naira"
-                    value={payInAmount}
-                    onChange={(e) => setPayInAmount(e.target.value)}
-                    placeholder="600000"
-                    className="flex-1 rounded-xl border border-[#D0D5DD] bg-white px-3 py-2 text-sm"
-                  />
-                  <button
-                    type="submit"
-                    disabled={payInRunning}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#33A7F5] px-4 py-2 text-xs font-semibold text-white"
-                  >
-                    <Play className="h-3.5 w-3.5" /> {payInRunning ? 'Running...' : 'Trigger Pay-In'}
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <AlertBanner
-                variant="warning"
-                message="This user is ineligible for test pay-ins until KYC is approved and a salary account is provisioned."
-              />
-            )}
-
-            {payInResult && (
-              <div className="space-y-2 rounded-xl border border-[#CBE5D1] bg-[#EEF5F0] p-4 text-xs">
-                <div className="flex justify-between font-semibold text-[#0F6E1B]">
-                  <span>Test Run Result ({payInResult.status})</span>
-                  <span>Allocated {formatNaira(payInResult.total_allocated_kobo)}</span>
-                </div>
-                {payInResult.allocations?.map((a) => (
-                  <div key={a.id} className="flex justify-between">
-                    <span>{a.rule_name} → {a.destination_label}</span>
-                    <span>{formatNaira(a.allocated_amount_kobo)} ({a.status})</span>
-                  </div>
-                ))}
-                <p className="pt-1 font-medium">Remainder in salary account: {formatNaira(payInResult.remainder_kobo)}</p>
-              </div>
-            )}
-          </div>
-        )}
-      </Modal>
     </AppLayout>
   );
 }
@@ -367,6 +374,38 @@ export function AdminTransactionsPage() {
     const res = await apiRequest<{ execution: SplitExecution }>(`/api/admin/pay-ins/${cycleId}`);
     setSelectedRun(res.execution);
   };
+
+  if (selectedRun) {
+    return (
+      <AppLayout title="Pay-In Split Breakdown">
+        <SubPageView
+          title="Pay-In Split Breakdown"
+          backLabel="Back to Salary Ledger"
+          onBack={() => setSelectedRun(null)}
+        >
+          <div className="space-y-3 text-sm">
+            <div className="rounded-xl bg-[#FAF9F6] p-4 space-y-1">
+              <p><strong>Submitted Salary:</strong> {formatNaira(selectedRun.total_income_kobo)}</p>
+              <p><strong>Allocated:</strong> {formatNaira(selectedRun.total_allocated_kobo)}</p>
+              <p><strong>Remaining:</strong> {formatNaira(selectedRun.remainder_kobo)}</p>
+            </div>
+            {selectedRun.allocations?.map((a) => (
+              <div key={a.id} className="flex items-center justify-between rounded-xl border border-[#E4E4E4] p-3 text-xs">
+                <div>
+                  <p className="font-semibold">{a.rule_name} → {a.destination_label}</p>
+                  {a.skip_or_fail_reason && <p className="text-[#C65948]">{a.skip_or_fail_reason}</p>}
+                </div>
+                <div className="text-right">
+                  <p className="font-bold">{formatNaira(a.allocated_amount_kobo)}</p>
+                  <StatusBadge status={a.status} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </SubPageView>
+      </AppLayout>
+    );
+  }
 
   return (
     <AppLayout title="Platform Salary Ledger">
@@ -441,30 +480,6 @@ export function AdminTransactionsPage() {
           )}
         </Card>
       </div>
-
-      <Modal open={Boolean(selectedRun)} onClose={() => setSelectedRun(null)} title="Pay-In Split Breakdown">
-        {selectedRun && (
-          <div className="space-y-3 text-sm">
-            <div className="rounded-xl bg-[#FAF9F6] p-4 space-y-1">
-              <p><strong>Submitted Salary:</strong> {formatNaira(selectedRun.total_income_kobo)}</p>
-              <p><strong>Allocated:</strong> {formatNaira(selectedRun.total_allocated_kobo)}</p>
-              <p><strong>Remaining:</strong> {formatNaira(selectedRun.remainder_kobo)}</p>
-            </div>
-            {selectedRun.allocations?.map((a) => (
-              <div key={a.id} className="flex items-center justify-between rounded-xl border border-[#E4E4E4] p-3 text-xs">
-                <div>
-                  <p className="font-semibold">{a.rule_name} → {a.destination_label}</p>
-                  {a.skip_or_fail_reason && <p className="text-[#C65948]">{a.skip_or_fail_reason}</p>}
-                </div>
-                <div className="text-right">
-                  <p className="font-bold">{formatNaira(a.allocated_amount_kobo)}</p>
-                  <StatusBadge status={a.status} />
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </Modal>
     </AppLayout>
   );
 }

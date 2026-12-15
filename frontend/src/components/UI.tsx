@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertCircle, CheckCircle2, Clock, Inbox, Loader2, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle2, Clock, Inbox, Loader2, X } from 'lucide-react';
 
 export function StatusBadge({ status }: { status: string }) {
   const s = status.toLowerCase();
@@ -99,6 +99,34 @@ export function AlertBanner({
         </div>
       </div>
       {action && <div>{action}</div>}
+    </div>
+  );
+}
+
+export function SubPageView({
+  title,
+  backLabel,
+  onBack,
+  children,
+}: {
+  title: string;
+  backLabel: string;
+  onBack: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="mx-auto max-w-2xl space-y-5">
+      <button
+        type="button"
+        onClick={onBack}
+        className="inline-flex items-center gap-1.5 rounded-xl border border-[#E4E4E4] bg-white px-3.5 py-2 text-xs font-semibold text-[#555653] hover:bg-[#FAF9F6]"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" /> {backLabel}
+      </button>
+      <Card>
+        <h2 className="mb-5 text-lg font-bold text-[#171918]">{title}</h2>
+        {children}
+      </Card>
     </div>
   );
 }

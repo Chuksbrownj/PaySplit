@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Copy } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Copy, LogOut } from 'lucide-react';
 import { AppLayout } from '../components/Layout';
 import { AlertBanner, Card, StatusBadge } from '../components/UI';
 import { useAuth } from '../context/AuthContext';
@@ -8,7 +8,8 @@ import { apiRequest } from '../lib/api';
 import type { KycOverview, NotificationPreferences, UserProfile } from '../types/api';
 
 export function SettingsPage() {
-  const { user, refreshProfile } = useAuth();
+  const { user, refreshProfile, logout } = useAuth();
+  const navigate = useNavigate();
   const [kyc, setKyc] = useState<KycOverview | null>(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -94,11 +95,61 @@ export function SettingsPage() {
     }
   };
 
+  const handleLogout = () => {
+    const isAdmin = user?.role === 'admin';
+    logout();
+    navigate(isAdmin ? '/admin/login' : '/login');
+  };
+
   return (
-    <AppLayout title="Profile & Settings">
+    <AppLayout title="Settings">
       <div className="space-y-6">
+        {user?.role !== 'admin' && (
+          <div className="inline-flex rounded-xl border border-[#E4E4E4] bg-white p-1">
+            <Link
+              to="/settings"
+              className="rounded-lg bg-[#EAF6FF] px-4 py-2 text-sm font-semibold text-[#17415D]"
+            >
+              Profile & Preferences
+            </Link>
+            <Link
+              to="/kyc"
+              className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-medium text-[#555653] hover:text-[#171918]"
+            >
+              Verification
+              {user?.kyc_status !== 'approved' && (
+                <span className="h-2 w-2 rounded-full bg-[#FF9538]" />
+              )}
+            </Link>
+          </div>
+        )}
+
         {error && <AlertBanner variant="error" message={error} />}
         {success && <AlertBanner variant="success" message={success} />}
+
+        <Card>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#33A7F5] text-base font-semibold text-white">
+                {user?.first_name?.[0] || 'U'}
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-base font-semibold text-[#171918]">
+                  {user?.first_name} {user?.last_name}
+                </p>
+                <p className="truncate text-xs text-[#727A90]">{user?.email}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-2 rounded-xl border border-[#ECCACA] bg-[#F7EDED] px-4 py-2 text-sm font-semibold text-[#C65948] hover:bg-[#f2dede]"
+            >
+              <LogOut className="h-4 w-4" />
+              Sign out
+            </button>
+          </div>
+        </Card>
 
         <div className="grid gap-6 lg:grid-cols-2">
           <Card>

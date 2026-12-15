@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Eye, Pause, Play, Plus, RefreshCw, RotateCcw, Sliders, Trash2 } from 'lucide-react';
 import { AppLayout } from '../components/Layout';
-import { AlertBanner, Card, EmptyState, LoadingState, Modal, StatusBadge } from '../components/UI';
+import { AlertBanner, Card, EmptyState, LoadingState, StatusBadge, SubPageView } from '../components/UI';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../lib/api';
 import { formatBps, formatDateTime, formatNaira, nairaToKobo } from '../lib/format';
@@ -227,6 +227,266 @@ export function SplitRulesPage() {
       ? wallets.filter((w) => !w.linked_rule || w.id === form.destination_id)
       : beneficiaries.filter((b) => !b.linked_rule || b.id === form.destination_id);
 
+  if (modalOpen) {
+    return (
+      <AppLayout title={editingRuleId ? 'Reconfigure Split Rule' : 'Create Split Rule'}>
+        <div className="space-y-4">
+          {error && <AlertBanner variant="error" message={error} />}
+          <SubPageView
+            title={editingRuleId ? 'Reconfigure Split Rule' : 'Create Split Rule'}
+            backLabel="Back to Split Rules"
+            onBack={() => setModalOpen(false)}
+          >
+            {!reviewStep ? (
+              <form onSubmit={handleReviewSubmit} className="space-y-4">
+                <div>
+                  <label htmlFor="sr-name" className="mb-1 block text-xs font-medium">Rule Name *</label>
+                  <input
+                    id="sr-name"
+                    required
+                    placeholder="e.g. Monthly Emergency Savings"
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+
+                {!editingRuleId && (
+                  <>
+                    <div>
+                      <span className="mb-1 block text-xs font-medium">Destination Type *</span>
+                      <div className="grid grid-cols-2 gap-2">
+                        {(['wallet', 'beneficiary'] as const).map((dt) => (
+                          <button
+                            key={dt}
+                            type="button"
+                            onClick={() => setForm({ ...form, destination_type: dt, destination_id: '' })}
+                            className={`rounded-xl border py-2 text-xs font-semibold capitalize ${
+                              form.destination_type === dt
+                                ? 'border-[#33A7F5] bg-[#EAF6FF] text-[#17415D]'
+                                : 'border-[#D0D5DD] bg-white text-[#555653]'
+                            }`}
+                          >
+                            {dt}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label htmlFor="sr-dest" className="mb-1 block text-xs font-medium">Destination *</label>
+                      {availableDestinations.length === 0 ? (
+                        <div className="rounded-xl border border-[#F5D6B5] bg-[#FFF8F1] p-3 text-xs text-[#9A4D09]">
+                          No available {form.destination_type === 'wallet' ? 'wallets' : 'beneficiaries'} without a rule yet.{' '}
+                          <Link
+                            to={`/destinations?tab=${form.destination_type === 'beneficiary' ? 'beneficiaries' : 'wallets'}`}
+                            onClick={() => setModalOpen(false)}
+                            className="font-semibold text-[#17415D] underline"
+                          >
+                            Create one in {form.destination_type === 'beneficiary' ? 'Beneficiaries' : 'Wallets'} first
+                          </Link>
+                          .
+                        </div>
+                      ) : (
+                        <select
+                          id="sr-dest"
+                          required
+                          value={form.destination_id}
+                          onChange={(e) => setForm({ ...form, destination_id: e.target.value })}
+                          className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3.5 py-2.5 text-sm"
+                        >
+                          <option value="">Choose a saved {form.destination_type}...</option>
+                          {availableDestinations.map((d) => (
+                            <option key={d.id} value={d.id}>{d.name}</option>
+                          ))}
+                        </select>
+                      )}
+                      <p className="mt-1 text-[11px] text-[#727A90]">
+                        Each Wallet or Beneficiary can have at most one split rule.
+                      </p>
+                    </div>
+                  </>
+                )}
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="sr-method" className="mb-1 block text-xs font-medium">Allocation Method *</label>
+                    <select
+                      id="sr-method"
+                      value={form.rule_type}
+                      onChange={(e) => setForm({ ...form, rule_type: e.target.value as 'fixed' | 'percentage' })}
+                      className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3 py-2.5 text-sm"
+                    >
+                      <option value="fixed">Fixed Amount (₦)</option>
+                      <option value="percentage">Percentage (%)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="sr-prio" className="mb-1 block text-xs font-medium">Priority (1 = Highest) *</label>
+                    <input
+                      id="sr-prio"
+                      type="number"
+                      min={1}
+                      max={10}
+                      required
+                      value={form.priority}
+                      onChange={(e) => setForm({ ...form, priority: Number(e.target.value) })}
+                      className="w-full rounded-xl border border-[#D0D5DD] px-3 py-2.5 text-sm"
+                    />
+                    <p className="mt-1 text-[11px] text-[#727A90]">
+                      1 runs first, 10 runs last.
+                    </p>
+                  </div>
+                </div>
+
+                {form.rule_type === 'fixed' ? (
+                  <div>
+                    <label htmlFor="sr-amt" className="mb-1 block text-xs font-medium">Fixed Amount (₦) *</label>
+                    <input
+                      id="sr-amt"
+                      required
+                      placeholder="e.g. 100000"
+                      value={form.amount_naira}
+                      onChange={(e) => setForm({ ...form, amount_naira: e.target.value })}
+                      className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label htmlFor="sr-pct" className="mb-1 block text-xs font-medium">Percentage of Original Salary (%) *</label>
+                    <input
+                      id="sr-pct"
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      max="100"
+                      required
+                      placeholder="e.g. 10"
+                      value={form.percentage}
+                      onChange={(e) => setForm({ ...form, percentage: e.target.value })}
+                      className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm"
+                    />
+                    <p className="mt-1 text-[11px] text-[#727A90]">
+                      Calculated from your full original salary before higher-priority rules run.
+                    </p>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={!editingRuleId && availableDestinations.length === 0}
+                  className="w-full rounded-xl bg-[#33A7F5] py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+                >
+                  Review Rule
+                </button>
+              </form>
+            ) : (
+              <div className="space-y-4 text-sm">
+                <div className="rounded-xl bg-[#FAF9F6] p-4 space-y-2">
+                  <p><strong>Rule Name:</strong> {form.name}</p>
+                  <p><strong>Allocation:</strong> {form.rule_type === 'fixed' ? `₦${form.amount_naira}` : `${form.percentage}% of original salary`}</p>
+                  <p><strong>Priority:</strong> P{form.priority}</p>
+                </div>
+                {user?.kyc_status !== 'approved' && (
+                  <AlertBanner variant="warning" message="Your KYC is not approved yet. Save as Draft now and activate once verified." />
+                )}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setReviewStep(false)}
+                    className="rounded-xl border border-[#D0D5DD] px-4 py-2.5 text-xs font-semibold"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleConfirmRule('draft')}
+                    className="flex-1 rounded-xl border border-[#D0D5DD] py-2.5 text-xs font-semibold"
+                  >
+                    Save as Draft
+                  </button>
+                  {user?.kyc_status === 'approved' && (
+                    <button
+                      type="button"
+                      onClick={() => void handleConfirmRule('active')}
+                      className="flex-1 rounded-xl bg-[#33A7F5] py-2.5 text-xs font-semibold text-white"
+                    >
+                      Activate Rule
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </SubPageView>
+        </div>
+      </AppLayout>
+    );
+  }
+
+  if (selectedExecution) {
+    return (
+      <AppLayout title="Split Execution Breakdown">
+        <div className="space-y-4">
+          {error && <AlertBanner variant="error" message={error} />}
+          <SubPageView
+            title="Split Execution Breakdown"
+            backLabel="Back to Split Rules"
+            onBack={() => setSelectedExecution(null)}
+          >
+            <div className="space-y-4 text-sm">
+              <div className="rounded-xl bg-[#FAF9F6] p-4 space-y-1.5">
+                <div className="flex justify-between"><span>Salary / Pool</span><strong>{formatNaira(selectedExecution.total_income_kobo)}</strong></div>
+                <div className="flex justify-between"><span>Total Allocated</span><strong>{formatNaira(selectedExecution.total_allocated_kobo)}</strong></div>
+                <div className="flex justify-between"><span>Remaining in Salary Account</span><strong>{formatNaira(selectedExecution.remainder_kobo)}</strong></div>
+                <div className="flex justify-between pt-1"><span>Overall Status</span><StatusBadge status={selectedExecution.status} /></div>
+              </div>
+
+              <div className="space-y-2">
+                {selectedExecution.allocations?.map((a) => (
+                  <div key={a.id} className="rounded-xl border border-[#E4E4E4] p-3">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="font-semibold">P{a.priority} · {a.rule_name}</p>
+                        <p className="text-xs text-[#727A90]">{a.destination_label} ({a.destination_type})</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-bold">{formatNaira(a.allocated_amount_kobo)}</p>
+                        <StatusBadge status={a.status} />
+                      </div>
+                    </div>
+                    {a.skip_or_fail_reason && (
+                      <p className="mt-2 text-xs text-[#C65948]">{a.skip_or_fail_reason}</p>
+                    )}
+                    {a.transfer_id && (a.status === 'pending' || a.status === 'failed') && (
+                      <div className="mt-2 flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handleTransferAction(a.transfer_id!, 'reconcile')}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#E4E4E4] px-2.5 py-1 text-xs font-medium"
+                        >
+                          <RefreshCw className="h-3 w-3" /> Check Status
+                        </button>
+                        {a.status === 'failed' && (
+                          <button
+                            type="button"
+                            onClick={() => void handleTransferAction(a.transfer_id!, 'retry')}
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#33A7F5] px-2.5 py-1 text-xs font-semibold text-white"
+                          >
+                            <RotateCcw className="h-3 w-3" /> Safe Retry
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </SubPageView>
+        </div>
+      </AppLayout>
+    );
+  }
+
   return (
     <AppLayout title="Split Rules & Execution History">
       <div className="space-y-6">
@@ -387,248 +647,6 @@ export function SplitRulesPage() {
           )}
         </Card>
       </div>
-
-      {/* Create / Reconfigure Rule Modal */}
-      <Modal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title={editingRuleId ? 'Reconfigure Split Rule' : 'Create Split Rule'}
-      >
-        {!reviewStep ? (
-          <form onSubmit={handleReviewSubmit} className="space-y-4">
-            <div>
-              <label htmlFor="sr-name" className="mb-1 block text-xs font-medium">Rule Name *</label>
-              <input
-                id="sr-name"
-                required
-                placeholder="e.g. Monthly Emergency Savings"
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm"
-              />
-            </div>
-
-            {!editingRuleId && (
-              <>
-                <div>
-                  <span className="mb-1 block text-xs font-medium">Destination Type *</span>
-                  <div className="grid grid-cols-2 gap-2">
-                    {(['wallet', 'beneficiary'] as const).map((dt) => (
-                      <button
-                        key={dt}
-                        type="button"
-                        onClick={() => setForm({ ...form, destination_type: dt, destination_id: '' })}
-                        className={`rounded-xl border py-2 text-xs font-semibold capitalize ${
-                          form.destination_type === dt
-                            ? 'border-[#33A7F5] bg-[#EAF6FF] text-[#17415D]'
-                            : 'border-[#D0D5DD] bg-white text-[#555653]'
-                        }`}
-                      >
-                        {dt}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label htmlFor="sr-dest" className="mb-1 block text-xs font-medium">Destination *</label>
-                  {availableDestinations.length === 0 ? (
-                    <div className="rounded-xl border border-[#F5D6B5] bg-[#FFF8F1] p-3 text-xs text-[#9A4D09]">
-                      No available {form.destination_type === 'wallet' ? 'wallets' : 'beneficiaries'} without a rule yet.{' '}
-                      <Link
-                        to={`/destinations?tab=${form.destination_type === 'beneficiary' ? 'beneficiaries' : 'wallets'}`}
-                        onClick={() => setModalOpen(false)}
-                        className="font-semibold text-[#17415D] underline"
-                      >
-                        Create one in {form.destination_type === 'beneficiary' ? 'Beneficiaries' : 'Wallets'} first
-                      </Link>
-                      .
-                    </div>
-                  ) : (
-                    <select
-                      id="sr-dest"
-                      required
-                      value={form.destination_id}
-                      onChange={(e) => setForm({ ...form, destination_id: e.target.value })}
-                      className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3.5 py-2.5 text-sm"
-                    >
-                      <option value="">Choose a saved {form.destination_type}...</option>
-                      {availableDestinations.map((d) => (
-                        <option key={d.id} value={d.id}>{d.name}</option>
-                      ))}
-                    </select>
-                  )}
-                  <p className="mt-1 text-[11px] text-[#727A90]">
-                    Each Wallet or Beneficiary can have at most one split rule.
-                  </p>
-                </div>
-              </>
-            )}
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="sr-method" className="mb-1 block text-xs font-medium">Allocation Method *</label>
-                <select
-                  id="sr-method"
-                  value={form.rule_type}
-                  onChange={(e) => setForm({ ...form, rule_type: e.target.value as 'fixed' | 'percentage' })}
-                  className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3 py-2.5 text-sm"
-                >
-                  <option value="fixed">Fixed Amount (₦)</option>
-                  <option value="percentage">Percentage (%)</option>
-                </select>
-              </div>
-              <div>
-                <label htmlFor="sr-prio" className="mb-1 block text-xs font-medium">Priority (1 = Highest) *</label>
-                <input
-                  id="sr-prio"
-                  type="number"
-                  min={1}
-                  max={10}
-                  required
-                  value={form.priority}
-                  onChange={(e) => setForm({ ...form, priority: Number(e.target.value) })}
-                  className="w-full rounded-xl border border-[#D0D5DD] px-3 py-2.5 text-sm"
-                />
-                <p className="mt-1 text-[11px] text-[#727A90]">
-                  1 runs first, 10 runs last.
-                </p>
-              </div>
-            </div>
-
-            {form.rule_type === 'fixed' ? (
-              <div>
-                <label htmlFor="sr-amt" className="mb-1 block text-xs font-medium">Fixed Amount (₦) *</label>
-                <input
-                  id="sr-amt"
-                  required
-                  placeholder="e.g. 100000"
-                  value={form.amount_naira}
-                  onChange={(e) => setForm({ ...form, amount_naira: e.target.value })}
-                  className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm"
-                />
-              </div>
-            ) : (
-              <div>
-                <label htmlFor="sr-pct" className="mb-1 block text-xs font-medium">Percentage of Original Salary (%) *</label>
-                <input
-                  id="sr-pct"
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  max="100"
-                  required
-                  placeholder="e.g. 10"
-                  value={form.percentage}
-                  onChange={(e) => setForm({ ...form, percentage: e.target.value })}
-                  className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm"
-                />
-                <p className="mt-1 text-[11px] text-[#727A90]">
-                  Calculated from your full original salary before higher-priority rules run.
-                </p>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={!editingRuleId && availableDestinations.length === 0}
-              className="w-full rounded-xl bg-[#33A7F5] py-2.5 text-sm font-semibold text-white disabled:opacity-50"
-            >
-              Review Rule
-            </button>
-          </form>
-        ) : (
-          <div className="space-y-4 text-sm">
-            <div className="rounded-xl bg-[#FAF9F6] p-4 space-y-2">
-              <p><strong>Rule Name:</strong> {form.name}</p>
-              <p><strong>Allocation:</strong> {form.rule_type === 'fixed' ? `₦${form.amount_naira}` : `${form.percentage}% of original salary`}</p>
-              <p><strong>Priority:</strong> P{form.priority}</p>
-            </div>
-            {user?.kyc_status !== 'approved' && (
-              <AlertBanner variant="warning" message="Your KYC is not approved yet. Save as Draft now and activate once verified." />
-            )}
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setReviewStep(false)}
-                className="rounded-xl border border-[#D0D5DD] px-4 py-2.5 text-xs font-semibold"
-              >
-                Back
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleConfirmRule('draft')}
-                className="flex-1 rounded-xl border border-[#D0D5DD] py-2.5 text-xs font-semibold"
-              >
-                Save as Draft
-              </button>
-              {user?.kyc_status === 'approved' && (
-                <button
-                  type="button"
-                  onClick={() => void handleConfirmRule('active')}
-                  className="flex-1 rounded-xl bg-[#33A7F5] py-2.5 text-xs font-semibold text-white"
-                >
-                  Activate Rule
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-      </Modal>
-
-      {/* Split Execution Breakdown Modal */}
-      <Modal open={Boolean(selectedExecution)} onClose={() => setSelectedExecution(null)} title="Split Execution Breakdown">
-        {selectedExecution && (
-          <div className="space-y-4 text-sm">
-            <div className="rounded-xl bg-[#FAF9F6] p-4 space-y-1.5">
-              <div className="flex justify-between"><span>Salary / Pool</span><strong>{formatNaira(selectedExecution.total_income_kobo)}</strong></div>
-              <div className="flex justify-between"><span>Total Allocated</span><strong>{formatNaira(selectedExecution.total_allocated_kobo)}</strong></div>
-              <div className="flex justify-between"><span>Remaining in Salary Account</span><strong>{formatNaira(selectedExecution.remainder_kobo)}</strong></div>
-              <div className="flex justify-between pt-1"><span>Overall Status</span><StatusBadge status={selectedExecution.status} /></div>
-            </div>
-
-            <div className="space-y-2">
-              {selectedExecution.allocations?.map((a) => (
-                <div key={a.id} className="rounded-xl border border-[#E4E4E4] p-3">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="font-semibold">P{a.priority} · {a.rule_name}</p>
-                      <p className="text-xs text-[#727A90]">{a.destination_label} ({a.destination_type})</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-bold">{formatNaira(a.allocated_amount_kobo)}</p>
-                      <StatusBadge status={a.status} />
-                    </div>
-                  </div>
-                  {a.skip_or_fail_reason && (
-                    <p className="mt-2 text-xs text-[#C65948]">{a.skip_or_fail_reason}</p>
-                  )}
-                  {a.transfer_id && (a.status === 'pending' || a.status === 'failed') && (
-                    <div className="mt-2 flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void handleTransferAction(a.transfer_id!, 'reconcile')}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#E4E4E4] px-2.5 py-1 text-xs font-medium"
-                      >
-                        <RefreshCw className="h-3 w-3" /> Check Status
-                      </button>
-                      {a.status === 'failed' && (
-                        <button
-                          type="button"
-                          onClick={() => void handleTransferAction(a.transfer_id!, 'retry')}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#33A7F5] px-2.5 py-1 text-xs font-semibold text-white"
-                        >
-                          <RotateCcw className="h-3 w-3" /> Safe Retry
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </Modal>
     </AppLayout>
   );
 }

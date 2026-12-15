@@ -1,19 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
   ArrowLeftRight,
   Bell,
   Check,
   ChevronDown,
   LayoutDashboard,
-  LogOut,
-  Menu,
   Settings,
   ShieldCheck,
   Sliders,
   Users,
   Wallet,
-  X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../lib/api';
@@ -50,10 +47,8 @@ export function AppLayout({
   title: string;
   children: React.ReactNode;
 }) {
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
+  const { user } = useAuth();
   const location = useLocation();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarHovered, setSidebarHovered] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -63,20 +58,18 @@ export function AppLayout({
   const isAdmin = user?.role === 'admin';
   const kycIncomplete = !isAdmin && user?.kyc_status !== 'approved';
   const activeDestTab = new URLSearchParams(location.search).get('tab') === 'beneficiaries' ? 'beneficiaries' : 'wallets';
-  const isExpanded = sidebarOpen || sidebarHovered;
+  const isExpanded = sidebarHovered;
   const destOpen = isExpanded && openGroup === 'destinations';
   const settingsOpen = isExpanded && openGroup === 'settings';
 
   const closeMenu = () => {
     setOpenGroup(null);
-    setSidebarOpen(false);
     setSidebarHovered(false);
   };
 
   // Auto-close sidebar and sub-menus on route navigation.
   useEffect(() => {
     setOpenGroup(null);
-    setSidebarOpen(false);
     setSidebarHovered(false);
   }, [location.pathname, location.search]);
 
@@ -119,11 +112,6 @@ export function AppLayout({
     { to: '/admin/settings', label: 'Settings', icon: Settings },
   ];
 
-  const handleLogout = () => {
-    logout();
-    navigate(isAdmin ? '/admin/login' : '/login');
-  };
-
   const todayLabel = new Date().toLocaleDateString('en-US', {
     weekday: 'long',
     month: 'short',
@@ -132,14 +120,6 @@ export function AppLayout({
 
   return (
     <div className="min-h-screen bg-[#FAF9F6] text-[#171918]">
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/40 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-          aria-hidden="true"
-        />
-      )}
-
       <aside
         ref={navRef}
         aria-label="Primary navigation"
@@ -148,24 +128,14 @@ export function AppLayout({
           setSidebarHovered(false);
           setOpenGroup(null);
         }}
-        className={`fixed inset-y-0 left-0 z-50 flex flex-col overflow-hidden border-r border-[#E4E4E4] bg-white transition-all duration-200 lg:translate-x-0 ${
-          sidebarOpen ? 'translate-x-0 w-64 shadow-xl' : '-translate-x-full w-64'
-        } ${isExpanded ? 'lg:w-64 lg:shadow-xl' : 'lg:w-[72px]'}`}
+        className={`fixed inset-y-0 left-0 z-50 hidden flex-col overflow-hidden border-r border-[#E4E4E4] bg-white transition-all duration-200 lg:flex ${
+          isExpanded ? 'w-64 shadow-xl' : 'w-[72px]'
+        }`}
       >
         <div className={`flex h-16 items-center border-b border-[#E4E4E4] ${isExpanded ? 'justify-between px-5' : 'justify-center px-3'}`}>
           <Link to={isAdmin ? '/admin' : '/dashboard'} onClick={closeMenu} className="focus:outline-none">
             <PaySplitLogo iconOnly={!isExpanded} />
           </Link>
-          {isExpanded && (
-            <button
-              type="button"
-              onClick={closeMenu}
-              aria-label="Close navigation menu"
-              className="rounded-lg p-1.5 text-[#555653] hover:bg-[#FAF9F6] lg:hidden"
-            >
-              <X className="h-5 w-5" />
-            </button>
-          )}
         </div>
 
         <nav className={`flex-1 space-y-1 overflow-y-auto ${isExpanded ? 'p-4' : 'p-3'}`}>
@@ -384,50 +354,14 @@ export function AppLayout({
             </>
           )}
         </nav>
-
-        <div className={`border-t border-[#E4E4E4] ${isExpanded ? 'p-4' : 'p-3'}`}>
-          <div
-            className={`mb-3 flex items-center rounded-xl bg-[#FAF9F6] ${
-              isExpanded ? 'gap-3 px-3 py-2.5' : 'justify-center p-2'
-            }`}
-          >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#33A7F5] text-sm font-semibold text-white">
-              {user?.first_name?.[0] || 'U'}
-            </div>
-            {isExpanded && (
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-[#171918]">
-                  {user?.first_name} {user?.last_name}
-                </p>
-                <p className="truncate text-xs text-[#727A90]">{user?.email}</p>
-              </div>
-            )}
-          </div>
-          <button
-            type="button"
-            title="Sign out"
-            onClick={handleLogout}
-            className={`flex w-full items-center rounded-xl py-2 text-sm font-medium text-[#C65948] hover:bg-[#F7EDED] focus:outline-none focus:ring-2 focus:ring-[#C65948] ${
-              isExpanded ? 'gap-2.5 px-3.5' : 'justify-center px-2'
-            }`}
-          >
-            <LogOut className="h-4 w-4 shrink-0" />
-            {isExpanded && <span>Sign out</span>}
-          </button>
-        </div>
       </aside>
 
       <div className="lg:pl-[72px]">
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-[#E4E4E4] bg-white/95 px-4 backdrop-blur sm:px-8">
           <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(true)}
-              aria-label="Open navigation menu"
-              className="rounded-lg border border-[#E4E4E4] p-2 text-[#555653] hover:bg-[#FAF9F6] lg:hidden"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
+            <Link to={isAdmin ? '/admin' : '/dashboard'} className="lg:hidden focus:outline-none">
+              <PaySplitLogo iconOnly />
+            </Link>
             <div>
               <h1 className="text-base font-semibold text-[#171918] sm:text-lg">{title}</h1>
               <p className="hidden text-xs text-[#727A90] sm:block">{todayLabel}</p>
@@ -490,8 +424,98 @@ export function AppLayout({
           </div>
         </header>
 
-        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-8">{children}</main>
+        <main className="mx-auto max-w-7xl px-4 py-6 pb-24 sm:px-8 lg:pb-8">{children}</main>
       </div>
+
+      {/* Mobile bottom footer navigation */}
+      <nav
+        aria-label="Mobile navigation"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E4E4E4] bg-white/95 backdrop-blur lg:hidden"
+      >
+        <div className={`mx-auto grid max-w-lg ${isAdmin ? 'grid-cols-4' : 'grid-cols-5'}`}>
+          {isAdmin ? (
+            adminNavItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) =>
+                    `flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition-colors ${
+                      isActive ? 'text-[#33A7F5] font-semibold' : 'text-[#555653]'
+                    }`
+                  }
+                >
+                  <Icon className="h-5 w-5" />
+                  <span>{item.label.split(' ')[0]}</span>
+                </NavLink>
+              );
+            })
+          ) : (
+            <>
+              <NavLink
+                to="/dashboard"
+                className={({ isActive }) =>
+                  `flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition-colors ${
+                    isActive ? 'text-[#33A7F5] font-semibold' : 'text-[#555653]'
+                  }`
+                }
+              >
+                <LayoutDashboard className="h-5 w-5" />
+                <span>Home</span>
+              </NavLink>
+              <Link
+                to="/destinations"
+                className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition-colors ${
+                  location.pathname === '/destinations' ? 'text-[#33A7F5] font-semibold' : 'text-[#555653]'
+                }`}
+              >
+                <Wallet className="h-5 w-5" />
+                <span>Destinations</span>
+              </Link>
+              <NavLink
+                to="/split-rules"
+                className={({ isActive }) =>
+                  `flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition-colors ${
+                    isActive ? 'text-[#33A7F5] font-semibold' : 'text-[#555653]'
+                  }`
+                }
+              >
+                <Sliders className="h-5 w-5" />
+                <span>Splits</span>
+              </NavLink>
+              <NavLink
+                to="/transactions"
+                className={({ isActive }) =>
+                  `flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition-colors ${
+                    isActive ? 'text-[#33A7F5] font-semibold' : 'text-[#555653]'
+                  }`
+                }
+              >
+                <ArrowLeftRight className="h-5 w-5" />
+                <span>History</span>
+              </NavLink>
+              <Link
+                to="/settings"
+                className={`relative flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition-colors ${
+                  location.pathname === '/settings' || location.pathname === '/kyc'
+                    ? 'text-[#33A7F5] font-semibold'
+                    : 'text-[#555653]'
+                }`}
+              >
+                <span className="relative">
+                  <Settings className="h-5 w-5" />
+                  {kycIncomplete && (
+                    <span className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-[#FF9538]" />
+                  )}
+                </span>
+                <span>Settings</span>
+              </Link>
+            </>
+          )}
+        </div>
+      </nav>
     </div>
   );
 }

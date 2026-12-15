@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Calendar, Copy, Play, ShieldAlert, Wallet } from 'lucide-react';
 import { AppLayout } from '../components/Layout';
-import { AlertBanner, Card, EmptyState, LoadingState, Modal, StatusBadge } from '../components/UI';
+import { AlertBanner, Card, EmptyState, LoadingState, StatusBadge, SubPageView } from '../components/UI';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../lib/api';
 import { formatCategoryLabel, formatDate, formatNaira } from '../lib/format';
@@ -82,6 +82,88 @@ export function DashboardPage() {
   }
 
   const kycApproved = user?.kyc_status === 'approved';
+
+  if (previewOpen) {
+    return (
+      <AppLayout title="Manual Split">
+        <div className="space-y-4">
+          {error && <AlertBanner variant="error" message={error} />}
+          <SubPageView
+            title="Review & Confirm Manual Split"
+            backLabel="Back to Dashboard"
+            onBack={() => setPreviewOpen(false)}
+          >
+            {runResult ? (
+              <div className="space-y-4">
+                <AlertBanner variant="success" title="Split Completed" message={`Status: ${runResult.status}. Allocated ${formatNaira(runResult.total_allocated_kobo)}.`} />
+                <div className="space-y-2">
+                  {runResult.allocations?.map((a) => (
+                    <div key={a.id} className="flex items-center justify-between rounded-xl border border-[#E4E4E4] p-3 text-sm">
+                      <div>
+                        <p className="font-semibold">{a.rule_name} → {a.destination_label}</p>
+                        {a.skip_or_fail_reason && <p className="text-xs text-[#C65948]">{a.skip_or_fail_reason}</p>}
+                      </div>
+                      <div className="text-right">
+                        <p className="font-semibold">{formatNaira(a.allocated_amount_kobo)}</p>
+                        <StatusBadge status={a.status} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPreviewOpen(false)}
+                  className="w-full rounded-xl bg-[#171918] py-2.5 text-sm font-semibold text-white"
+                >
+                  Done
+                </button>
+              </div>
+            ) : previewPlan ? (
+              <div className="space-y-4">
+                <div className="rounded-xl bg-[#FAF9F6] p-4 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-[#555653]">Available Salary Balance</span>
+                    <strong>{formatNaira(previewPlan.available_before_kobo)}</strong>
+                  </div>
+                  <div className="mt-1 flex justify-between">
+                    <span className="text-[#555653]">Total To Allocate</span>
+                    <strong className="text-[#0F9523]">{formatNaira(previewPlan.total_allocated_kobo)}</strong>
+                  </div>
+                  <div className="mt-1 flex justify-between">
+                    <span className="text-[#555653]">Remaining in Salary Account</span>
+                    <strong>{formatNaira(previewPlan.remainder_kobo)}</strong>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  {previewPlan.items.map((item) => (
+                    <div key={item.rule_id} className="flex items-center justify-between rounded-xl border border-[#E4E4E4] p-3 text-xs">
+                      <div>
+                        <p className="font-semibold text-[#171918]">P{item.priority} · {item.rule_name}</p>
+                        <p className="text-[#727A90]">{item.destination_label}</p>
+                        {item.skip_reason && <p className="mt-0.5 text-[#C65948]">{item.skip_reason}</p>}
+                      </div>
+                      <div className="text-right">
+                        <p className="font-bold text-[#171918]">{formatNaira(item.allocated_amount_kobo)}</p>
+                        <StatusBadge status={item.status} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  disabled={running || previewPlan.items.length === 0}
+                  onClick={confirmRunNow}
+                  className="w-full rounded-xl bg-[#33A7F5] py-2.5 text-sm font-semibold text-white hover:bg-[#2393df] disabled:opacity-60"
+                >
+                  {running ? 'Executing Split...' : 'Confirm & Execute Split'}
+                </button>
+              </div>
+            ) : null}
+          </SubPageView>
+        </div>
+      </AppLayout>
+    );
+  }
 
   return (
     <AppLayout title="Dashboard">
@@ -311,75 +393,6 @@ export function DashboardPage() {
           </div>
         </div>
       </div>
-
-      <Modal open={previewOpen} onClose={() => setPreviewOpen(false)} title="Review & Confirm Manual Split">
-        {runResult ? (
-          <div className="space-y-4">
-            <AlertBanner variant="success" title="Split Completed" message={`Status: ${runResult.status}. Allocated ${formatNaira(runResult.total_allocated_kobo)}.`} />
-            <div className="space-y-2">
-              {runResult.allocations?.map((a) => (
-                <div key={a.id} className="flex items-center justify-between rounded-xl border border-[#E4E4E4] p-3 text-sm">
-                  <div>
-                    <p className="font-semibold">{a.rule_name} → {a.destination_label}</p>
-                    {a.skip_or_fail_reason && <p className="text-xs text-[#C65948]">{a.skip_or_fail_reason}</p>}
-                  </div>
-                  <div className="text-right">
-                    <p className="font-semibold">{formatNaira(a.allocated_amount_kobo)}</p>
-                    <StatusBadge status={a.status} />
-                  </div>
-                </div>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => setPreviewOpen(false)}
-              className="w-full rounded-xl bg-[#171918] py-2.5 text-sm font-semibold text-white"
-            >
-              Done
-            </button>
-          </div>
-        ) : previewPlan ? (
-          <div className="space-y-4">
-            <div className="rounded-xl bg-[#FAF9F6] p-4 text-sm">
-              <div className="flex justify-between">
-                <span className="text-[#555653]">Available Salary Balance</span>
-                <strong>{formatNaira(previewPlan.available_before_kobo)}</strong>
-              </div>
-              <div className="mt-1 flex justify-between">
-                <span className="text-[#555653]">Total To Allocate</span>
-                <strong className="text-[#0F9523]">{formatNaira(previewPlan.total_allocated_kobo)}</strong>
-              </div>
-              <div className="mt-1 flex justify-between">
-                <span className="text-[#555653]">Remaining in Salary Account</span>
-                <strong>{formatNaira(previewPlan.remainder_kobo)}</strong>
-              </div>
-            </div>
-            <div className="space-y-2">
-              {previewPlan.items.map((item) => (
-                <div key={item.rule_id} className="flex items-center justify-between rounded-xl border border-[#E4E4E4] p-3 text-xs">
-                  <div>
-                    <p className="font-semibold text-[#171918]">P{item.priority} · {item.rule_name}</p>
-                    <p className="text-[#727A90]">{item.destination_label}</p>
-                    {item.skip_reason && <p className="mt-0.5 text-[#C65948]">{item.skip_reason}</p>}
-                  </div>
-                  <div className="text-right">
-                    <p className="font-bold text-[#171918]">{formatNaira(item.allocated_amount_kobo)}</p>
-                    <StatusBadge status={item.status} />
-                  </div>
-                </div>
-              ))}
-            </div>
-            <button
-              type="button"
-              disabled={running || previewPlan.items.length === 0}
-              onClick={confirmRunNow}
-              className="w-full rounded-xl bg-[#33A7F5] py-2.5 text-sm font-semibold text-white hover:bg-[#2393df] disabled:opacity-60"
-            >
-              {running ? 'Executing Split...' : 'Confirm & Execute Split'}
-            </button>
-          </div>
-        ) : null}
-      </Modal>
     </AppLayout>
   );
 }

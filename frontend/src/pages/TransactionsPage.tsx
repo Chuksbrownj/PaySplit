@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeftRight, Download, FileSpreadsheet, FileText, RefreshCw, RotateCcw } from 'lucide-react';
 import { AppLayout } from '../components/Layout';
-import { AlertBanner, Card, EmptyState, LoadingState, Modal, StatusBadge } from '../components/UI';
+import { AlertBanner, Card, EmptyState, LoadingState, StatusBadge, SubPageView } from '../components/UI';
 import { apiRequest, downloadProtectedFile } from '../lib/api';
 import { formatCategoryLabel, formatDateTime, formatNaira } from '../lib/format';
 import type { TransactionView } from '../types/api';
@@ -88,6 +88,77 @@ export function TransactionsPage() {
       setError(err instanceof Error ? err.message : 'Action failed');
     }
   };
+
+  if (selectedTx) {
+    return (
+      <AppLayout title="Transaction Detail & Receipt">
+        <div className="space-y-4">
+          {error && <AlertBanner variant="error" message={error} />}
+          <SubPageView
+            title="Transaction Detail & Receipt"
+            backLabel="Back to Transactions"
+            onBack={() => setSelectedTx(null)}
+          >
+            <div className="space-y-4 text-sm">
+              <div className="rounded-xl bg-[#FAF9F6] p-4 text-center">
+                <p className="text-xs text-[#727A90]">{formatCategoryLabel(selectedTx.category)}</p>
+                <p className="mt-1 text-2xl font-bold text-[#171918]">{formatNaira(selectedTx.amount_kobo)}</p>
+                <div className="mt-2 flex justify-center">
+                  <StatusBadge status={selectedTx.status} />
+                </div>
+              </div>
+
+              <div className="space-y-2 rounded-xl border border-[#E4E4E4] p-4 text-xs">
+                <div className="flex justify-between"><span className="text-[#727A90]">Reference</span><span className="font-mono">{selectedTx.reference}</span></div>
+                <div className="flex justify-between"><span className="text-[#727A90]">Source</span><span>{selectedTx.source_label}</span></div>
+                <div className="flex justify-between"><span className="text-[#727A90]">Destination</span><span>{selectedTx.destination_label}</span></div>
+                <div className="flex justify-between"><span className="text-[#727A90]">Date</span><span>{formatDateTime(selectedTx.created_at)}</span></div>
+                {selectedTx.provider_reference && (
+                  <div className="flex justify-between"><span className="text-[#727A90]">Provider Ref</span><span className="font-mono">{selectedTx.provider_reference}</span></div>
+                )}
+                {selectedTx.failure_reason && (
+                  <div className="pt-2 text-[#C65948]"><strong>Reason:</strong> {selectedTx.failure_reason}</div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {selectedTx.status === 'success' && (
+                  <button
+                    type="button"
+                    disabled={downloading}
+                    onClick={() => void handleReceipt(selectedTx)}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#33A7F5] py-2.5 text-xs font-semibold text-white"
+                  >
+                    <Download className="h-4 w-4" /> Download PDF Receipt
+                  </button>
+                )}
+                {selectedTx.transfer_id && (selectedTx.status === 'pending' || selectedTx.status === 'failed') && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => void handleTransferAction(selectedTx.transfer_id!, 'reconcile')}
+                      className="inline-flex items-center gap-1 rounded-xl border border-[#D0D5DD] px-4 py-2.5 text-xs font-semibold"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" /> Reconcile
+                    </button>
+                    {selectedTx.status === 'failed' && (
+                      <button
+                        type="button"
+                        onClick={() => void handleTransferAction(selectedTx.transfer_id!, 'retry')}
+                        className="inline-flex items-center gap-1 rounded-xl bg-[#171918] px-4 py-2.5 text-xs font-semibold text-white"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" /> Safe Retry
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          </SubPageView>
+        </div>
+      </AppLayout>
+    );
+  }
 
   return (
     <AppLayout title="Transactions & Statements">
@@ -245,66 +316,6 @@ export function TransactionsPage() {
           )}
         </Card>
       </div>
-
-      <Modal open={Boolean(selectedTx)} onClose={() => setSelectedTx(null)} title="Transaction Detail & Receipt">
-        {selectedTx && (
-          <div className="space-y-4 text-sm">
-            <div className="rounded-xl bg-[#FAF9F6] p-4 text-center">
-              <p className="text-xs text-[#727A90]">{formatCategoryLabel(selectedTx.category)}</p>
-              <p className="mt-1 text-2xl font-bold text-[#171918]">{formatNaira(selectedTx.amount_kobo)}</p>
-              <div className="mt-2 flex justify-center">
-                <StatusBadge status={selectedTx.status} />
-              </div>
-            </div>
-
-            <div className="space-y-2 rounded-xl border border-[#E4E4E4] p-4 text-xs">
-              <div className="flex justify-between"><span className="text-[#727A90]">Reference</span><span className="font-mono">{selectedTx.reference}</span></div>
-              <div className="flex justify-between"><span className="text-[#727A90]">Source</span><span>{selectedTx.source_label}</span></div>
-              <div className="flex justify-between"><span className="text-[#727A90]">Destination</span><span>{selectedTx.destination_label}</span></div>
-              <div className="flex justify-between"><span className="text-[#727A90]">Date</span><span>{formatDateTime(selectedTx.created_at)}</span></div>
-              {selectedTx.provider_reference && (
-                <div className="flex justify-between"><span className="text-[#727A90]">Provider Ref</span><span className="font-mono">{selectedTx.provider_reference}</span></div>
-              )}
-              {selectedTx.failure_reason && (
-                <div className="pt-2 text-[#C65948]"><strong>Reason:</strong> {selectedTx.failure_reason}</div>
-              )}
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {selectedTx.status === 'success' && (
-                <button
-                  type="button"
-                  disabled={downloading}
-                  onClick={() => void handleReceipt(selectedTx)}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#33A7F5] py-2.5 text-xs font-semibold text-white"
-                >
-                  <Download className="h-4 w-4" /> Download PDF Receipt
-                </button>
-              )}
-              {selectedTx.transfer_id && (selectedTx.status === 'pending' || selectedTx.status === 'failed') && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => void handleTransferAction(selectedTx.transfer_id!, 'reconcile')}
-                    className="inline-flex items-center gap-1 rounded-xl border border-[#D0D5DD] px-4 py-2.5 text-xs font-semibold"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" /> Reconcile
-                  </button>
-                  {selectedTx.status === 'failed' && (
-                    <button
-                      type="button"
-                      onClick={() => void handleTransferAction(selectedTx.transfer_id!, 'retry')}
-                      className="inline-flex items-center gap-1 rounded-xl bg-[#171918] px-4 py-2.5 text-xs font-semibold text-white"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" /> Safe Retry
-                    </button>
-                  )}
-                </>
-              )}
-            </div>
-          </div>
-        )}
-      </Modal>
     </AppLayout>
   );
 }

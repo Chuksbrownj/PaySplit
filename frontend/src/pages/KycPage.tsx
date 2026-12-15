@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ArrowLeft, Camera, CheckCircle2, Copy, Globe, RefreshCw, ShieldCheck, Upload } from 'lucide-react';
 import { AppLayout } from '../components/Layout';
 import { AlertBanner, Card, LoadingState, StatusBadge } from '../components/UI';
@@ -206,8 +207,26 @@ export function KycPage() {
   const showStep2 = kycStatus === 'approved' || (activeStep === 2 && Boolean(user?.phone_number));
 
   return (
-    <AppLayout title="Onboarding & KYC Verification">
+    <AppLayout title="Settings">
       <div className="space-y-6">
+        <div className="inline-flex rounded-xl border border-[#E4E4E4] bg-white p-1">
+          <Link
+            to="/settings"
+            className="rounded-lg px-4 py-2 text-sm font-medium text-[#555653] hover:text-[#171918]"
+          >
+            Profile & Preferences
+          </Link>
+          <Link
+            to="/kyc"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#EAF6FF] px-4 py-2 text-sm font-semibold text-[#17415D]"
+          >
+            Verification
+            {kycStatus !== 'approved' && (
+              <span className="h-2 w-2 rounded-full bg-[#FF9538]" />
+            )}
+          </Link>
+        </div>
+
         {error && <AlertBanner variant="error" message={error} />}
         {success && <AlertBanner variant="success" message={success} />}
 
@@ -295,24 +314,13 @@ export function KycPage() {
                   />
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="submit"
-                  disabled={savingProfile}
-                  className="rounded-xl bg-[#171918] px-5 py-2.5 text-sm font-semibold text-white hover:bg-black disabled:opacity-60"
-                >
-                  {savingProfile ? 'Saving...' : 'Save & Continue'}
-                </button>
-                {step1Completed && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveStep(2)}
-                    className="rounded-xl border border-[#D0D5DD] px-4 py-2.5 text-sm font-semibold text-[#171918] hover:bg-[#FAF9F6]"
-                  >
-                    Continue to Step 2
-                  </button>
-                )}
-              </div>
+              <button
+                type="submit"
+                disabled={savingProfile}
+                className="rounded-xl bg-[#171918] px-5 py-2.5 text-sm font-semibold text-white hover:bg-black disabled:opacity-60"
+              >
+                {savingProfile ? 'Saving...' : 'Save & Continue'}
+              </button>
             </form>
           </Card>
           ) : (

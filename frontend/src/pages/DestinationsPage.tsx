@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRightLeft, Building2, Plus, Trash2, Users, Wallet as WalletIcon } from 'lucide-react';
 import { AppLayout } from '../components/Layout';
-import { AlertBanner, Card, EmptyState, LoadingState, Modal, StatusBadge } from '../components/UI';
+import { AlertBanner, Card, EmptyState, LoadingState, StatusBadge, SubPageView } from '../components/UI';
 import { apiRequest } from '../lib/api';
 import { formatBps, formatDate, formatNaira, nairaToKobo } from '../lib/format';
 import type { Beneficiary, Wallet } from '../types/api';
@@ -12,9 +12,10 @@ const BENEFICIARY_CATEGORIES = ['Family', 'Personal', 'Rent', 'Utilities', 'Educ
 
 export function DestinationsPage() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const tab: 'wallets' | 'beneficiaries' =
     searchParams.get('tab') === 'beneficiaries' ? 'beneficiaries' : 'wallets';
+  const setTab = (next: 'wallets' | 'beneficiaries') => setSearchParams({ tab: next });
   const [wallets, setWallets] = useState<Wallet[]>([]);
   const [beneficiaries, setBeneficiaries] = useState<Beneficiary[]>([]);
   const [banks, setBanks] = useState<Array<{ name: string; code: string }>>([]);
@@ -199,6 +200,13 @@ export function DestinationsPage() {
     }
   };
 
+  useEffect(() => {
+    setWalletModalOpen(false);
+    setSelectedWallet(null);
+    setBenModalOpen(false);
+    setSelectedBeneficiary(null);
+  }, [tab]);
+
   if (loading) {
     return (
       <AppLayout title={tab === 'wallets' ? 'Wallets' : 'Beneficiaries'}>
@@ -207,18 +215,391 @@ export function DestinationsPage() {
     );
   }
 
+  if (walletModalOpen) {
+    return (
+      <AppLayout title="Create New Wallet">
+        <div className="space-y-4">
+          {error && <AlertBanner variant="error" message={error} />}
+          <SubPageView
+            title="Create New Wallet"
+            backLabel="Back to Wallets"
+            onBack={() => setWalletModalOpen(false)}
+          >
+            <div className="space-y-4">
+              <div>
+                <label htmlFor="w-name" className="mb-1 block text-xs font-medium">Wallet Name *</label>
+                <input
+                  id="w-name"
+                  required
+                  placeholder="e.g. Emergency Buffer"
+                  value={wForm.name}
+                  onChange={(e) => setWForm({ ...wForm, name: e.target.value })}
+                  className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="w-cat" className="mb-1 block text-xs font-medium">Category *</label>
+                <select
+                  id="w-cat"
+                  value={wForm.category}
+                  onChange={(e) => setWForm({ ...wForm, category: e.target.value })}
+                  className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3.5 py-2.5 text-sm"
+                >
+                  {WALLET_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="w-target" className="mb-1 block text-xs font-medium">Optional Target Amount (₦)</label>
+                <input
+                  id="w-target"
+                  placeholder="e.g. 500000"
+                  value={wForm.target}
+                  onChange={(e) => setWForm({ ...wForm, target: e.target.value })}
+                  className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm"
+                />
+                <p className="mt-1 text-[11px] text-[#727A90]">Informational progress tracking only — funds are never locked.</p>
+              </div>
+              <div>
+                <label htmlFor="w-desc" className="mb-1 block text-xs font-medium">Description (optional)</label>
+                <input
+                  id="w-desc"
+                  value={wForm.description}
+                  onChange={(e) => setWForm({ ...wForm, description: e.target.value })}
+                  className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div className="flex flex-col gap-2 pt-2 sm:flex-row">
+                <button
+                  type="button"
+                  onClick={() => void handleSaveWallet(false)}
+                  className="flex-1 rounded-xl border border-[#D0D5DD] py-2.5 text-sm font-semibold text-[#171918]"
+                >
+                  Save Wallet
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSaveWallet(true)}
+                  className="flex-1 rounded-xl bg-[#33A7F5] py-2.5 text-sm font-semibold text-white"
+                >
+                  Save & Create Split Rule
+                </button>
+              </div>
+            </div>
+          </SubPageView>
+        </div>
+      </AppLayout>
+    );
+  }
+
+  if (selectedWallet) {
+    return (
+      <AppLayout title={selectedWallet.name}>
+        <div className="space-y-4">
+          {error && <AlertBanner variant="error" message={error} />}
+          {success && <AlertBanner variant="success" message={success} />}
+          <SubPageView
+            title={`${selectedWallet.name} · ${selectedWallet.category}`}
+            backLabel="Back to Wallets"
+            onBack={() => setSelectedWallet(null)}
+          >
+            <div className="space-y-4">
+              <div className="rounded-xl bg-[#FAF9F6] p-4 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-[#555653]">Available Balance</span>
+                  <strong className="text-lg">{formatNaira(selectedWallet.balance_kobo)}</strong>
+                </div>
+                {selectedWallet.target_amount_kobo && (
+                  <div className="mt-3">
+                    <div className="flex justify-between text-xs text-[#727A90]">
+                      <span>Target: {formatNaira(selectedWallet.target_amount_kobo)}</span>
+                      <span>{selectedWallet.progress_percent ?? 0}%</span>
+                    </div>
+                    <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#E4E4E4]">
+                      <div
+                        className="h-full rounded-full bg-[#33A7F5]"
+                        style={{ width: `${Math.min(selectedWallet.progress_percent ?? 0, 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+                <div className="mt-3 flex justify-between text-xs text-[#727A90]">
+                  <span>Total Allocated</span>
+                  <span>{formatNaira(selectedWallet.total_allocated_kobo)}</span>
+                </div>
+                <div className="mt-1 flex justify-between text-xs text-[#727A90]">
+                  <span>Total Moved to Salary Account</span>
+                  <span>{formatNaira(selectedWallet.total_moved_back_kobo)}</span>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#E4E4E4] p-4 text-sm">
+                <p className="font-semibold text-[#171918]">Linked Split Rule</p>
+                {selectedWallet.linked_rule ? (
+                  <div className="mt-2 flex items-center justify-between">
+                    <div>
+                      <p className="font-medium">{selectedWallet.linked_rule.name}</p>
+                      <p className="text-xs text-[#727A90]">
+                        Priority {selectedWallet.linked_rule.priority} ·{' '}
+                        {selectedWallet.linked_rule.rule_type === 'fixed'
+                          ? formatNaira(selectedWallet.linked_rule.fixed_amount_kobo)
+                          : formatBps(selectedWallet.linked_rule.percentage_bps)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/split-rules?editRuleId=${selectedWallet.linked_rule?.id}`)}
+                      className="rounded-lg bg-[#EAF6FF] px-3 py-1.5 text-xs font-semibold text-[#17415D]"
+                    >
+                      Reconfigure Rule
+                    </button>
+                  </div>
+                ) : (
+                  <div className="mt-2 flex items-center justify-between">
+                    <span className="text-xs text-[#727A90]">No split rule linked yet.</span>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/split-rules?destType=wallet&destId=${selectedWallet.id}`)}
+                      className="rounded-lg bg-[#33A7F5] px-3 py-1.5 text-xs font-semibold text-white"
+                    >
+                      Create Split Rule
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {selectedWallet.balance_kobo > 0 && (
+                <form onSubmit={handleMoveToSalary} className="space-y-2 rounded-xl border border-[#E4E4E4] p-4">
+                  <label htmlFor="move-amt" className="flex items-center gap-1.5 text-xs font-semibold text-[#171918]">
+                    <ArrowRightLeft className="h-3.5 w-3.5 text-[#33A7F5]" /> Move to Salary Account (₦)
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      id="move-amt"
+                      placeholder="Amount in Naira"
+                      value={moveAmount}
+                      onChange={(e) => setMoveAmount(e.target.value)}
+                      className="flex-1 rounded-xl border border-[#D0D5DD] px-3 py-2 text-sm"
+                    />
+                    <button type="submit" className="rounded-xl bg-[#171918] px-4 py-2 text-xs font-semibold text-white">
+                      Move Funds
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              <button
+                type="button"
+                onClick={() => void handleDeleteWallet(selectedWallet.id)}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C65948] hover:underline"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Delete Wallet (only allowed when balance is ₦0.00)
+              </button>
+            </div>
+          </SubPageView>
+        </div>
+      </AppLayout>
+    );
+  }
+
+  if (benModalOpen) {
+    return (
+      <AppLayout title="Add Beneficiary">
+        <div className="space-y-4">
+          {error && <AlertBanner variant="error" message={error} />}
+          <SubPageView
+            title="Add Beneficiary"
+            backLabel="Back to Beneficiaries"
+            onBack={() => setBenModalOpen(false)}
+          >
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="b-name" className="mb-1 block text-xs font-medium">Beneficiary Name *</label>
+                  <input
+                    id="b-name"
+                    required
+                    placeholder="e.g. Mother"
+                    value={bForm.name}
+                    onChange={(e) => setBForm({ ...bForm, name: e.target.value })}
+                    className="w-full rounded-xl border border-[#D0D5DD] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="b-cat" className="mb-1 block text-xs font-medium">Category *</label>
+                  <select
+                    id="b-cat"
+                    value={bForm.category}
+                    onChange={(e) => setBForm({ ...bForm, category: e.target.value })}
+                    className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3 py-2 text-sm"
+                  >
+                    {BENEFICIARY_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label htmlFor="b-bank" className="mb-1 block text-xs font-medium">Bank *</label>
+                <select
+                  id="b-bank"
+                  value={bForm.bank_code}
+                  onChange={(e) => {
+                    const chosen = banks.find((b) => b.code === e.target.value);
+                    setBForm({ ...bForm, bank_code: e.target.value, bank_name: chosen?.name || '', account_name: '' });
+                  }}
+                  className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3 py-2 text-sm"
+                >
+                  <option value="">Select Nigerian bank...</option>
+                  {banks.map((b) => (
+                    <option key={`${b.code}-${b.name}`} value={b.code}>{b.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="b-acct" className="mb-1 block text-xs font-medium">10-digit Account Number *</label>
+                <input
+                  id="b-acct"
+                  maxLength={10}
+                  placeholder="Enter 10-digit account number"
+                  value={bForm.account_number}
+                  onChange={(e) => setBForm({ ...bForm, account_number: e.target.value.replace(/\D/g, ''), account_name: '' })}
+                  className="w-full rounded-xl border border-[#D0D5DD] px-3 py-2 font-mono text-sm"
+                />
+                {resolvingBank && (
+                  <p className="mt-1.5 text-xs text-[#727A90]">Looking up account name...</p>
+                )}
+              </div>
+              {resolveError && <AlertBanner variant="error" message={resolveError} />}
+              {bForm.account_name && (
+                <AlertBanner variant="success" title="Account Name" message={bForm.account_name} />
+              )}
+              <div>
+                <label htmlFor="b-narr" className="mb-1 block text-xs font-medium">Default Narration (optional)</label>
+                <input
+                  id="b-narr"
+                  value={bForm.narration}
+                  onChange={(e) => setBForm({ ...bForm, narration: e.target.value })}
+                  className="w-full rounded-xl border border-[#D0D5DD] px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="flex flex-col gap-2 pt-2 sm:flex-row">
+                <button
+                  type="button"
+                  disabled={resolvingBank || !bForm.account_name || !bForm.name.trim()}
+                  onClick={() => void handleSaveBeneficiary(false)}
+                  className="flex-1 rounded-xl border border-[#D0D5DD] py-2.5 text-sm font-semibold text-[#171918] disabled:opacity-50"
+                >
+                  Save Beneficiary
+                </button>
+                <button
+                  type="button"
+                  disabled={resolvingBank || !bForm.account_name || !bForm.name.trim()}
+                  onClick={() => void handleSaveBeneficiary(true)}
+                  className="flex-1 rounded-xl bg-[#33A7F5] py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+                >
+                  Save & Create Split Rule
+                </button>
+              </div>
+            </div>
+          </SubPageView>
+        </div>
+      </AppLayout>
+    );
+  }
+
+  if (selectedBeneficiary) {
+    return (
+      <AppLayout title={selectedBeneficiary.name}>
+        <div className="space-y-4">
+          {error && <AlertBanner variant="error" message={error} />}
+          <SubPageView
+            title={selectedBeneficiary.name}
+            backLabel="Back to Beneficiaries"
+            onBack={() => setSelectedBeneficiary(null)}
+          >
+            <div className="space-y-4 text-sm">
+              <div className="rounded-xl bg-[#FAF9F6] p-4 space-y-1.5">
+                <p><strong>Bank:</strong> {selectedBeneficiary.bank_name}</p>
+                <p><strong>Account Number:</strong> {selectedBeneficiary.account_number_masked}</p>
+                <p><strong>Account Name:</strong> {selectedBeneficiary.account_name}</p>
+                <p><strong>Category:</strong> {selectedBeneficiary.category}</p>
+                {selectedBeneficiary.narration && <p><strong>Narration:</strong> {selectedBeneficiary.narration}</p>}
+              </div>
+
+              <div className="rounded-xl border border-[#E4E4E4] p-4">
+                <p className="font-semibold text-[#171918]">Linked Split Rule</p>
+                {selectedBeneficiary.linked_rule ? (
+                  <div className="mt-2 flex items-center justify-between">
+                    <div>
+                      <p className="font-medium">{selectedBeneficiary.linked_rule.name}</p>
+                      <p className="text-xs text-[#727A90]">
+                        Priority {selectedBeneficiary.linked_rule.priority} ·{' '}
+                        {selectedBeneficiary.linked_rule.rule_type === 'fixed'
+                          ? formatNaira(selectedBeneficiary.linked_rule.fixed_amount_kobo)
+                          : formatBps(selectedBeneficiary.linked_rule.percentage_bps)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/split-rules?editRuleId=${selectedBeneficiary.linked_rule?.id}`)}
+                      className="rounded-lg bg-[#EAF6FF] px-3 py-1.5 text-xs font-semibold text-[#17415D]"
+                    >
+                      Reconfigure Rule
+                    </button>
+                  </div>
+                ) : (
+                  <div className="mt-2 flex items-center justify-between">
+                    <span className="text-xs text-[#727A90]">No split rule linked yet.</span>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/split-rules?destType=beneficiary&destId=${selectedBeneficiary.id}`)}
+                      className="rounded-lg bg-[#33A7F5] px-3 py-1.5 text-xs font-semibold text-white"
+                    >
+                      Create Split Rule
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void handleDeleteBeneficiary(selectedBeneficiary.id)}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C65948] hover:underline"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Remove Beneficiary
+              </button>
+            </div>
+          </SubPageView>
+        </div>
+      </AppLayout>
+    );
+  }
+
   return (
-    <AppLayout title={tab === 'wallets' ? 'Wallets' : 'Beneficiaries'}>
+    <AppLayout title="Destinations">
       <div className="space-y-6">
         {error && <AlertBanner variant="error" message={error} />}
         {success && <AlertBanner variant="success" message={success} />}
 
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <p className="text-sm text-[#555653]">
-            {tab === 'wallets'
-              ? `${wallets.length} purpose wallet(s) configured for salary allocations.`
-              : `${beneficiaries.length} saved external recipient(s) for automated payouts.`}
-          </p>
+          <div className="inline-flex rounded-xl border border-[#E4E4E4] bg-white p-1">
+            <button
+              type="button"
+              onClick={() => setTab('wallets')}
+              className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
+                tab === 'wallets' ? 'bg-[#EAF6FF] text-[#17415D] font-semibold' : 'text-[#555653]'
+              }`}
+            >
+              Wallet ({wallets.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('beneficiaries')}
+              className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
+                tab === 'beneficiaries' ? 'bg-[#EAF6FF] text-[#17415D] font-semibold' : 'text-[#555653]'
+              }`}
+            >
+              Beneficiary ({beneficiaries.length})
+            </button>
+          </div>
 
           <button
             type="button"
@@ -324,305 +705,6 @@ export function DestinationsPage() {
           </div>
         )}
       </div>
-
-      {/* Create Wallet Modal */}
-      <Modal open={walletModalOpen} onClose={() => setWalletModalOpen(false)} title="Create New Wallet">
-        <div className="space-y-4">
-          <div>
-            <label htmlFor="w-name" className="mb-1 block text-xs font-medium">Wallet Name *</label>
-            <input
-              id="w-name"
-              required
-              placeholder="e.g. Emergency Buffer"
-              value={wForm.name}
-              onChange={(e) => setWForm({ ...wForm, name: e.target.value })}
-              className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm"
-            />
-          </div>
-          <div>
-            <label htmlFor="w-cat" className="mb-1 block text-xs font-medium">Category *</label>
-            <select
-              id="w-cat"
-              value={wForm.category}
-              onChange={(e) => setWForm({ ...wForm, category: e.target.value })}
-              className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3.5 py-2.5 text-sm"
-            >
-              {WALLET_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="w-target" className="mb-1 block text-xs font-medium">Optional Target Amount (₦)</label>
-            <input
-              id="w-target"
-              placeholder="e.g. 500000"
-              value={wForm.target}
-              onChange={(e) => setWForm({ ...wForm, target: e.target.value })}
-              className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm"
-            />
-            <p className="mt-1 text-[11px] text-[#727A90]">Informational progress tracking only — funds are never locked.</p>
-          </div>
-          <div>
-            <label htmlFor="w-desc" className="mb-1 block text-xs font-medium">Description (optional)</label>
-            <input
-              id="w-desc"
-              value={wForm.description}
-              onChange={(e) => setWForm({ ...wForm, description: e.target.value })}
-              className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm"
-            />
-          </div>
-          <div className="flex flex-col gap-2 pt-2 sm:flex-row">
-            <button
-              type="button"
-              onClick={() => void handleSaveWallet(false)}
-              className="flex-1 rounded-xl border border-[#D0D5DD] py-2.5 text-sm font-semibold text-[#171918]"
-            >
-              Save Wallet
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleSaveWallet(true)}
-              className="flex-1 rounded-xl bg-[#33A7F5] py-2.5 text-sm font-semibold text-white"
-            >
-              Save & Create Split Rule
-            </button>
-          </div>
-        </div>
-      </Modal>
-
-      {/* Wallet Detail Modal */}
-      <Modal open={Boolean(selectedWallet)} onClose={() => setSelectedWallet(null)} title={selectedWallet?.name || 'Wallet'}>
-        {selectedWallet && (
-          <div className="space-y-4">
-            <div className="rounded-xl bg-[#FAF9F6] p-4 text-sm">
-              <div className="flex justify-between">
-                <span className="text-[#555653]">Available Balance</span>
-                <strong className="text-lg">{formatNaira(selectedWallet.balance_kobo)}</strong>
-              </div>
-              <div className="mt-2 flex justify-between text-xs text-[#727A90]">
-                <span>Total Allocated</span>
-                <span>{formatNaira(selectedWallet.total_allocated_kobo)}</span>
-              </div>
-              <div className="mt-1 flex justify-between text-xs text-[#727A90]">
-                <span>Total Moved to Salary Account</span>
-                <span>{formatNaira(selectedWallet.total_moved_back_kobo)}</span>
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-[#E4E4E4] p-4 text-sm">
-              <p className="font-semibold text-[#171918]">Linked Split Rule</p>
-              {selectedWallet.linked_rule ? (
-                <div className="mt-2 flex items-center justify-between">
-                  <div>
-                    <p className="font-medium">{selectedWallet.linked_rule.name}</p>
-                    <p className="text-xs text-[#727A90]">
-                      Priority {selectedWallet.linked_rule.priority} ·{' '}
-                      {selectedWallet.linked_rule.rule_type === 'fixed'
-                        ? formatNaira(selectedWallet.linked_rule.fixed_amount_kobo)
-                        : formatBps(selectedWallet.linked_rule.percentage_bps)}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/split-rules?editRuleId=${selectedWallet.linked_rule?.id}`)}
-                    className="rounded-lg bg-[#EAF6FF] px-3 py-1.5 text-xs font-semibold text-[#17415D]"
-                  >
-                    Reconfigure Rule
-                  </button>
-                </div>
-              ) : (
-                <div className="mt-2 flex items-center justify-between">
-                  <span className="text-xs text-[#727A90]">No split rule linked yet.</span>
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/split-rules?destType=wallet&destId=${selectedWallet.id}`)}
-                    className="rounded-lg bg-[#33A7F5] px-3 py-1.5 text-xs font-semibold text-white"
-                  >
-                    Create Split Rule
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {selectedWallet.balance_kobo > 0 && (
-              <form onSubmit={handleMoveToSalary} className="space-y-2 rounded-xl border border-[#E4E4E4] p-4">
-                <label htmlFor="move-amt" className="flex items-center gap-1.5 text-xs font-semibold text-[#171918]">
-                  <ArrowRightLeft className="h-3.5 w-3.5 text-[#33A7F5]" /> Move to Salary Account (₦)
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    id="move-amt"
-                    placeholder="Amount in Naira"
-                    value={moveAmount}
-                    onChange={(e) => setMoveAmount(e.target.value)}
-                    className="flex-1 rounded-xl border border-[#D0D5DD] px-3 py-2 text-sm"
-                  />
-                  <button type="submit" className="rounded-xl bg-[#171918] px-4 py-2 text-xs font-semibold text-white">
-                    Move Funds
-                  </button>
-                </div>
-              </form>
-            )}
-
-            <button
-              type="button"
-              onClick={() => void handleDeleteWallet(selectedWallet.id)}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C65948] hover:underline"
-            >
-              <Trash2 className="h-3.5 w-3.5" /> Delete Wallet (only allowed when balance is ₦0.00)
-            </button>
-          </div>
-        )}
-      </Modal>
-
-      {/* Create Beneficiary Modal */}
-      <Modal open={benModalOpen} onClose={() => setBenModalOpen(false)} title="Add Beneficiary">
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="b-name" className="mb-1 block text-xs font-medium">Beneficiary Name *</label>
-              <input
-                id="b-name"
-                required
-                placeholder="e.g. Mother"
-                value={bForm.name}
-                onChange={(e) => setBForm({ ...bForm, name: e.target.value })}
-                className="w-full rounded-xl border border-[#D0D5DD] px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="b-cat" className="mb-1 block text-xs font-medium">Category *</label>
-              <select
-                id="b-cat"
-                value={bForm.category}
-                onChange={(e) => setBForm({ ...bForm, category: e.target.value })}
-                className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3 py-2 text-sm"
-              >
-                {BENEFICIARY_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
-            </div>
-          </div>
-          <div>
-            <label htmlFor="b-bank" className="mb-1 block text-xs font-medium">Bank *</label>
-            <select
-              id="b-bank"
-              value={bForm.bank_code}
-              onChange={(e) => {
-                const chosen = banks.find((b) => b.code === e.target.value);
-                setBForm({ ...bForm, bank_code: e.target.value, bank_name: chosen?.name || '', account_name: '' });
-              }}
-              className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3 py-2 text-sm"
-            >
-              <option value="">Select Nigerian bank...</option>
-              {banks.map((b) => (
-                <option key={`${b.code}-${b.name}`} value={b.code}>{b.name}</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="b-acct" className="mb-1 block text-xs font-medium">10-digit Account Number *</label>
-            <input
-              id="b-acct"
-              maxLength={10}
-              placeholder="Enter 10-digit account number"
-              value={bForm.account_number}
-              onChange={(e) => setBForm({ ...bForm, account_number: e.target.value.replace(/\D/g, ''), account_name: '' })}
-              className="w-full rounded-xl border border-[#D0D5DD] px-3 py-2 font-mono text-sm"
-            />
-            {resolvingBank && (
-              <p className="mt-1.5 text-xs text-[#727A90]">Looking up account name...</p>
-            )}
-          </div>
-          {resolveError && <AlertBanner variant="error" message={resolveError} />}
-          {bForm.account_name && (
-            <AlertBanner variant="success" title="Account Name" message={bForm.account_name} />
-          )}
-          <div>
-            <label htmlFor="b-narr" className="mb-1 block text-xs font-medium">Default Narration (optional)</label>
-            <input
-              id="b-narr"
-              value={bForm.narration}
-              onChange={(e) => setBForm({ ...bForm, narration: e.target.value })}
-              className="w-full rounded-xl border border-[#D0D5DD] px-3 py-2 text-sm"
-            />
-          </div>
-          <div className="flex flex-col gap-2 pt-2 sm:flex-row">
-            <button
-              type="button"
-              disabled={resolvingBank || !bForm.account_name || !bForm.name.trim()}
-              onClick={() => void handleSaveBeneficiary(false)}
-              className="flex-1 rounded-xl border border-[#D0D5DD] py-2.5 text-sm font-semibold text-[#171918] disabled:opacity-50"
-            >
-              Save Beneficiary
-            </button>
-            <button
-              type="button"
-              disabled={resolvingBank || !bForm.account_name || !bForm.name.trim()}
-              onClick={() => void handleSaveBeneficiary(true)}
-              className="flex-1 rounded-xl bg-[#33A7F5] py-2.5 text-sm font-semibold text-white disabled:opacity-50"
-            >
-              Save & Create Split Rule
-            </button>
-          </div>
-        </div>
-      </Modal>
-
-      {/* Beneficiary Detail Modal */}
-      <Modal open={Boolean(selectedBeneficiary)} onClose={() => setSelectedBeneficiary(null)} title={selectedBeneficiary?.name || 'Beneficiary'}>
-        {selectedBeneficiary && (
-          <div className="space-y-4 text-sm">
-            <div className="rounded-xl bg-[#FAF9F6] p-4 space-y-1.5">
-              <p><strong>Bank:</strong> {selectedBeneficiary.bank_name}</p>
-              <p><strong>Account Number:</strong> {selectedBeneficiary.account_number_masked}</p>
-              <p><strong>Account Name:</strong> {selectedBeneficiary.account_name}</p>
-              <p><strong>Category:</strong> {selectedBeneficiary.category}</p>
-              {selectedBeneficiary.narration && <p><strong>Narration:</strong> {selectedBeneficiary.narration}</p>}
-            </div>
-
-            <div className="rounded-xl border border-[#E4E4E4] p-4">
-              <p className="font-semibold text-[#171918]">Linked Split Rule</p>
-              {selectedBeneficiary.linked_rule ? (
-                <div className="mt-2 flex items-center justify-between">
-                  <div>
-                    <p className="font-medium">{selectedBeneficiary.linked_rule.name}</p>
-                    <p className="text-xs text-[#727A90]">
-                      Priority {selectedBeneficiary.linked_rule.priority} ·{' '}
-                      {selectedBeneficiary.linked_rule.rule_type === 'fixed'
-                        ? formatNaira(selectedBeneficiary.linked_rule.fixed_amount_kobo)
-                        : formatBps(selectedBeneficiary.linked_rule.percentage_bps)}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/split-rules?editRuleId=${selectedBeneficiary.linked_rule?.id}`)}
-                    className="rounded-lg bg-[#EAF6FF] px-3 py-1.5 text-xs font-semibold text-[#17415D]"
-                  >
-                    Reconfigure Rule
-                  </button>
-                </div>
-              ) : (
-                <div className="mt-2 flex items-center justify-between">
-                  <span className="text-xs text-[#727A90]">No split rule linked yet.</span>
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/split-rules?destType=beneficiary&destId=${selectedBeneficiary.id}`)}
-                    className="rounded-lg bg-[#33A7F5] px-3 py-1.5 text-xs font-semibold text-white"
-                  >
-                    Create Split Rule
-                  </button>
-                </div>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => void handleDeleteBeneficiary(selectedBeneficiary.id)}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C65948] hover:underline"
-            >
-              <Trash2 className="h-3.5 w-3.5" /> Remove Beneficiary
-            </button>
-          </div>
-        )}
-      </Modal>
     </AppLayout>
   );
 }
