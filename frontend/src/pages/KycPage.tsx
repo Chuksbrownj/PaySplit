@@ -195,6 +195,8 @@ export function KycPage() {
 
   const isNigeria = countryCode === 'NG';
   const kycStatus = overview?.kyc_status || 'unverified';
+  const step1Completed = Boolean(user?.phone_number && user?.country_code && countryCode === user.country_code);
+  const showStep2 = step1Completed || kycStatus === 'approved';
 
   return (
     <AppLayout title="Onboarding & KYC Verification">
@@ -234,11 +236,18 @@ export function KycPage() {
           )}
         </Card>
 
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className={showStep2 ? 'grid gap-6 lg:grid-cols-2' : 'max-w-xl'}>
           <Card>
-            <div className="mb-4 flex items-center gap-2">
-              <Globe className="h-5 w-5 text-[#33A7F5]" />
-              <h3 className="text-base font-semibold text-[#171918]">Step 1 · Country & Phone</h3>
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Globe className="h-5 w-5 text-[#33A7F5]" />
+                <h3 className="text-base font-semibold text-[#171918]">Step 1 · Country & Phone</h3>
+              </div>
+              {step1Completed && (
+                <span className="rounded-full bg-[#EEF5F0] px-2.5 py-0.5 text-xs font-semibold text-[#0F9523]">
+                  Completed
+                </span>
+              )}
             </div>
             <form onSubmit={handleSaveProfile} className="space-y-4">
               <div>
@@ -288,6 +297,7 @@ export function KycPage() {
             </form>
           </Card>
 
+          {showStep2 && (
           <Card>
             <div className="mb-4 flex items-center gap-2">
               <ShieldCheck className="h-5 w-5 text-[#33A7F5]" />
@@ -468,6 +478,7 @@ export function KycPage() {
               </form>
             )}
           </Card>
+          )}
         </div>
       </div>
     </AppLayout>
