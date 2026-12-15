@@ -5,39 +5,39 @@ import { PaySplitLogo } from '../components/Layout';
 export function LandingPage() {
   return (
     <div className="min-h-screen bg-[#FAF9F6] text-[#171918]">
-      <header className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
-        <PaySplitLogo />
-        <nav className="hidden items-center gap-8 text-sm font-medium text-[#555653] md:flex">
-          <a href="#how-it-works" className="hover:text-[#171918]">
-            How it works
-          </a>
-          <a href="#features" className="hover:text-[#171918]">
-            Features
-          </a>
-        </nav>
-        <div className="flex items-center gap-3">
-          <Link
-            to="/login"
-            className="rounded-xl border border-[#E4E4E4] bg-white px-4 py-2.5 text-sm font-medium text-[#171918] hover:bg-[#FAF9F6]"
-          >
-            Sign in
-          </Link>
-          <Link
-            to="/register"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#33A7F5] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#2393df]"
-          >
-            Get Started <ArrowRight className="h-4 w-4" />
-          </Link>
-        </div>
-      </header>
+      <div className="bg-[#06090C] text-white">
+        <header className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
+          <PaySplitLogo dark />
+          <nav className="hidden items-center gap-8 text-sm font-medium text-slate-300 md:flex">
+            <a href="#how-it-works" className="hover:text-white">
+              How it works
+            </a>
+            <a href="#features" className="hover:text-white">
+              Features
+            </a>
+          </nav>
+          <div className="flex items-center gap-3">
+            <Link
+              to="/login"
+              className="rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/10"
+            >
+              Sign in
+            </Link>
+            <Link
+              to="/register"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#33A7F5] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#2393df]"
+            >
+              Get Started <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+        </header>
 
-      <main className="mx-auto max-w-7xl px-6 pb-24 pt-8">
-        <section className="grid items-center gap-10 lg:grid-cols-12">
+        <section className="mx-auto grid max-w-7xl items-center gap-8 px-6 pb-16 pt-8 lg:grid-cols-12 lg:pb-20 lg:pt-12">
           <div className="lg:col-span-5">
-            <h1 className="font-[family-name:var(--font-display)] text-4xl font-bold leading-tight tracking-tight text-[#171918] sm:text-5xl">
+            <h1 className="font-[family-name:var(--font-display)] text-4xl font-bold leading-tight tracking-tight text-white sm:text-5xl">
               We automate salary partitions that ignite financial clarity.
             </h1>
-            <p className="mt-5 max-w-lg text-base leading-relaxed text-[#555653]">
+            <p className="mt-5 max-w-lg text-base leading-relaxed text-slate-300">
               Receive your salary into your dedicated PaySplit account and automatically divide it across savings wallets, rent, bills, and family transfers every payday.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3.5">
@@ -49,36 +49,38 @@ export function LandingPage() {
               </Link>
               <Link
                 to="/login"
-                className="rounded-xl border border-[#E4E4E4] bg-white px-6 py-3.5 text-sm font-semibold text-[#171918] hover:bg-slate-50"
+                className="rounded-xl border border-white/15 bg-white/5 px-6 py-3.5 text-sm font-semibold text-white hover:bg-white/10"
               >
                 Sign in
               </Link>
             </div>
-            <div className="mt-8 flex flex-wrap items-center gap-6 border-t border-[#E4E4E4] pt-6 text-xs font-medium text-[#555653]">
+            <div className="mt-8 flex flex-wrap items-center gap-5 border-t border-white/10 pt-6 text-xs font-medium text-slate-300">
               <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="h-4 w-4 text-[#0F9523]" /> Dedicated salary account
+                <CheckCircle2 className="h-4 w-4 text-[#4ADE80]" /> Dedicated salary account
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="h-4 w-4 text-[#0F9523]" /> Instant savings & payouts
+                <CheckCircle2 className="h-4 w-4 text-[#4ADE80]" /> Instant savings & payouts
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="h-4 w-4 text-[#0F9523]" /> Receipts & statements
+                <CheckCircle2 className="h-4 w-4 text-[#4ADE80]" /> Receipts & statements
               </span>
             </div>
           </div>
 
           <div className="lg:col-span-7">
-            <div className="overflow-hidden rounded-3xl border border-[#E4E4E4] bg-white shadow-lg">
+            <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#05080A] shadow-2xl">
               <img
-                src="/hero-visual.jpg"
-                alt="PaySplit salary dashboard preview on laptop"
+                src="/hero-figma.png"
+                alt="PaySplit salary dashboard preview on MacBook"
                 className="h-auto w-full object-cover"
               />
             </div>
           </div>
         </section>
+      </div>
 
-        <section id="how-it-works" className="mt-24">
+      <main className="mx-auto max-w-7xl px-6 pb-24 pt-16">
+        <section id="how-it-works">
           <div className="grid items-center gap-10 lg:grid-cols-12">
             <div className="lg:col-span-5">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#33A7F5]">How it works</p>
