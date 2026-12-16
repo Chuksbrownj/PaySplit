@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Copy, LogOut, Moon, Sun } from 'lucide-react';
+import { Copy, Download, LogOut, Moon, Sun } from 'lucide-react';
 import { AppLayout } from '../components/Layout';
 import { AlertBanner, Card, PasswordInput, StatusBadge } from '../components/UI';
 import { useAuth } from '../context/AuthContext';
-import { apiRequest } from '../lib/api';
+import { apiRequest, downloadProtectedFile } from '../lib/api';
 import { applyTheme, getStoredTheme, type ThemeMode } from '../lib/theme';
 import type { KycOverview, NotificationPreferences, UserProfile } from '../types/api';
 
@@ -105,6 +105,17 @@ export function SettingsPage() {
       setSuccess('Password changed successfully.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to change password');
+    }
+  };
+
+  const handleExportData = async () => {
+    setError('');
+    setSuccess('');
+    try {
+      await downloadProtectedFile('/api/profile/export', 'paysplit-my-data.json');
+      setSuccess('Your account data export has been downloaded.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to export account data');
     }
   };
 
@@ -271,6 +282,17 @@ export function SettingsPage() {
                 Update Password
               </button>
             </form>
+            {user?.role !== 'admin' && (
+              <div className="mt-5 border-t border-[#E4E4E4] pt-4">
+                <button
+                  type="button"
+                  onClick={() => void handleExportData()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#D0D5DD] px-4 py-2 text-xs font-semibold text-[#171918] hover:bg-[#FAF9F6]"
+                >
+                  <Download className="h-3.5 w-3.5 text-[#33A7F5]" /> Export My Account Data (JSON)
+                </button>
+              </div>
+            )}
           </Card>
         </div>
 

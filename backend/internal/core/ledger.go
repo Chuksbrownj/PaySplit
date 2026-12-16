@@ -592,6 +592,10 @@ func (s *LedgerService) ReconcilePendingAndNotifyUpcoming(ctx context.Context) (
 					INSERT INTO public.notifications (user_id, title, message, type)
 					VALUES ($1, 'Upcoming expected salary', 'Your expected salary date is tomorrow. Active split rules will run automatically once funds arrive.', 'split')
 				`, uid)
+				if s.emails != nil {
+					_ = s.emails.SendEmail(ctx, email, "Upcoming Expected Salary Reminder — PaySplit",
+						fmt.Sprintf("<p>Hi %s,</p><p>Your expected salary date (day %d) is tomorrow. Once your salary lands in your dedicated PaySplit account, your active split rules will execute automatically.</p>", firstName, payDay))
+				}
 				reminded++
 			}
 		}
@@ -844,6 +848,7 @@ func (s *LedgerService) executeSplitTx(
 func (s *LedgerService) dispatchExternalTransfers(ctx context.Context, profile UserProfile, cycleID string, dispatches []pendingTransferDispatch) {
 	if len(dispatches) == 0 {
 		s.refreshPayCycleStatus(ctx, cycleID)
+		s.notifySplitOutcome(ctx, profile, cycleID)
 		return
 	}
 
@@ -886,6 +891,76 @@ func (s *LedgerService) dispatchExternalTransfers(ctx context.Context, profile U
 	}
 
 	s.refreshPayCycleStatus(ctx, cycleID)
+	s.notifySplitOutcome(ctx, profile, cycleID)
+}
+
+// Send in-app and email summary after a full or partial split executes.
+func (s *LedgerService) notifySplitOutcome(ctx context.Context, profile UserProfile, cycleID string) {
+	ex, err := s.GetSplitExecution(ctx, profile.ID, cycleID)
+	if err != nil {
+		return
+	}
+
+	skippedCount := 0
+	var rowsHTML strings.Builder
+	for _, a := range ex.Allocations {
+		if a.Status == "skipped" {
+			skippedCount++
+		}
+		note := ""
+		if a.SkipOrFailReason != "" {
+			note = fmt.Sprintf(" <span style=\"color:#C65948\">(%s)</span>", a.SkipOrFailReason)
+		}
+		rowsHTML.WriteString(fmt.Sprintf(
+			`<tr><td style="padding:8px;border-bottom:1px solid #e5e7eb">P%d &middot; %s &rarr; %s</td><td style="padding:8px;border-bottom:1px solid #e5e7eb;text-align:right"><strong>%s</strong></td><td style="padding:8px;border-bottom:1px solid #e5e7eb;text-transform:capitalize">%s%s</td></tr>`,
+			a.Priority, a.RuleName, a.DestinationLabel, FormatNaira(a.AllocatedKobo), a.Status, note,
+		))
+	}
+
+	statusLabel := "Completed"
+	if ex.Status == "partial" {
+		statusLabel = "Partially Completed"
+	} else if ex.Status == "failed" {
+		statusLabel = "Failed"
+	} else if ex.Status == "processing" {
+		statusLabel = "Processing"
+	}
+
+	inAppMsg := fmt.Sprintf("Split %s: %s allocated from %s, with %s remaining in your salary account.",
+		strings.ToLower(statusLabel), FormatNaira(ex.TotalAllocatedKobo), FormatNaira(ex.TotalIncomeKobo), FormatNaira(ex.RemainderKobo))
+	if skippedCount > 0 {
+		inAppMsg += fmt.Sprintf(" %d rule(s) skipped due to insufficient funds.", skippedCount)
+	}
+	_, _ = s.pool.Exec(ctx, `
+		INSERT INTO public.notifications (user_id, title, message, type)
+		VALUES ($1, $2, $3, 'split')
+	`, profile.ID, "Split "+statusLabel, inAppMsg)
+
+	if s.emails == nil || !profile.NotificationPreferences.EmailSplitReceipt {
+		return
+	}
+
+	subject := fmt.Sprintf("PaySplit Receipt: Split %s (%s)", statusLabel, FormatNaira(ex.TotalAllocatedKobo))
+	htmlBody := fmt.Sprintf(
+		`<div style="font-family:Inter,Arial,sans-serif;color:#171918;max-width:600px">`+
+			`<h2 style="margin:0 0 8px">Hi %s,</h2>`+
+			`<p>Your PaySplit run is <strong>%s</strong>.</p>`+
+			`<p style="background:#f8fafc;padding:12px 14px;border-radius:10px;border:1px solid #e2e8f0">`+
+			`<strong>Salary / Pool:</strong> %s<br/>`+
+			`<strong>Total Allocated:</strong> %s<br/>`+
+			`<strong>Remaining in Salary Account:</strong> %s`+
+			`</p>`+
+			`<table style="width:100%%;border-collapse:collapse;font-size:13px;margin-top:12px">`+
+			`<thead><tr style="background:#0f172a;color:#ffffff"><th style="padding:8px;text-align:left">Rule &amp; Destination</th><th style="padding:8px;text-align:right">Allocated</th><th style="padding:8px;text-align:left">Status</th></tr></thead>`+
+			`<tbody>%s</tbody>`+
+			`</table>`+
+			`<p style="color:#64748b;font-size:12px;margin-top:16px">Sign in to PaySplit anytime to download PDF receipts or CSV/PDF statements.</p>`+
+			`</div>`,
+		profile.FirstName, statusLabel,
+		FormatNaira(ex.TotalIncomeKobo), FormatNaira(ex.TotalAllocatedKobo), FormatNaira(ex.RemainderKobo),
+		rowsHTML.String(),
+	)
+	_ = s.emails.SendEmail(ctx, profile.Email, subject, htmlBody)
 }
 
 func (s *LedgerService) markTransferSucceeded(ctx context.Context, transferID string) error {

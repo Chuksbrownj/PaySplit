@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"time"
 
 	"paysplit-backend/internal/core"
 	"paysplit-backend/internal/ports"
@@ -177,6 +178,19 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		log.Printf("Login error: %v", err)
 		WriteError(w, http.StatusInternalServerError, "Login failed")
 		return
+	}
+
+	if h.emails != nil {
+		_ = h.emails.SendEmail(
+			r.Context(),
+			user.Email,
+			"New Sign-In to Your PaySplit Account",
+			fmt.Sprintf(
+				`<p>Hi %s,</p><p>A new sign-in to your PaySplit account was detected at <strong>%s UTC</strong>.</p><p>If this was not you, reset your password immediately.</p>`,
+				user.FirstName,
+				time.Now().UTC().Format("02 Jan 2006, 15:04"),
+			),
+		)
 	}
 
 	WriteJSON(w, http.StatusOK, map[string]any{
