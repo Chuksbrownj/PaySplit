@@ -256,7 +256,7 @@ func (s *LedgerService) ListTransactions(ctx context.Context, userID string, f T
 		idx++
 	}
 	if f.Status != "" && f.Status != "all" {
-		baseWhere += fmt.Sprintf(` AND COALESCE(t.status, d.status) = $%d `, idx)
+		baseWhere += fmt.Sprintf(` AND (CASE WHEN d.category = 'REVERSAL' THEN 'reversed' ELSE COALESCE(t.status, d.status) END) = $%d `, idx)
 		args = append(args, f.Status)
 		idx++
 	}
@@ -295,13 +295,20 @@ func (s *LedgerService) ListTransactions(ctx context.Context, userID string, f T
 
 	query := `
 		SELECT d.id, d.journal_id, d.reference, COALESCE(d.description, ''), d.category,
-		       CASE WHEN da.account_type = 'clearing' THEN 'External Payroll' ELSE da.label END AS source_label,
 		       CASE
+		           WHEN d.category = 'REVERSAL' AND d.beneficiary_id IS NOT NULL THEN COALESCE(b.name || ' (' || b.bank_name || ')', 'Failed Payout')
+		           WHEN d.category = 'REVERSAL' THEN 'Failed Payout'
+		           WHEN da.account_type = 'clearing' THEN 'External Payroll'
+		           ELSE da.label
+		       END AS source_label,
+		       CASE
+		           WHEN d.category = 'REVERSAL' THEN ca.label
 		           WHEN d.beneficiary_id IS NOT NULL THEN COALESCE(b.name || ' (' || b.bank_name || ')', ca.label)
 		           WHEN ca.account_type = 'clearing' THEN 'External Payout'
 		           ELSE ca.label
 		       END AS destination_label,
-		       d.amount_kobo, d.currency, COALESCE(t.status, d.status) AS status,
+		       d.amount_kobo, d.currency,
+		       CASE WHEN d.category = 'REVERSAL' THEN 'reversed' ELSE COALESCE(t.status, d.status) END AS status,
 		       d.pay_cycle_id, d.transfer_id, t.provider_reference, t.failure_reason, d.created_at
 	` + fromClause + baseWhere + fmt.Sprintf(` ORDER BY d.created_at DESC LIMIT $%d OFFSET $%d`, idx, idx+1)
 
@@ -329,13 +336,20 @@ func (s *LedgerService) GetTransactionDetail(ctx context.Context, userID, txID s
 	var tv TransactionView
 	err := s.pool.QueryRow(ctx, `
 		SELECT d.id, d.journal_id, d.reference, COALESCE(d.description, ''), d.category,
-		       CASE WHEN da.account_type = 'clearing' THEN 'External Payroll' ELSE da.label END AS source_label,
 		       CASE
+		           WHEN d.category = 'REVERSAL' AND d.beneficiary_id IS NOT NULL THEN COALESCE(b.name || ' (' || b.bank_name || ')', 'Failed Payout')
+		           WHEN d.category = 'REVERSAL' THEN 'Failed Payout'
+		           WHEN da.account_type = 'clearing' THEN 'External Payroll'
+		           ELSE da.label
+		       END AS source_label,
+		       CASE
+		           WHEN d.category = 'REVERSAL' THEN ca.label
 		           WHEN d.beneficiary_id IS NOT NULL THEN COALESCE(b.name || ' (' || b.bank_name || ')', ca.label)
 		           WHEN ca.account_type = 'clearing' THEN 'External Payout'
 		           ELSE ca.label
 		       END AS destination_label,
-		       d.amount_kobo, d.currency, COALESCE(t.status, d.status) AS status,
+		       d.amount_kobo, d.currency,
+		       CASE WHEN d.category = 'REVERSAL' THEN 'reversed' ELSE COALESCE(t.status, d.status) END AS status,
 		       d.pay_cycle_id, d.transfer_id, t.provider_reference, t.failure_reason, d.created_at
 		FROM public.ledger_entries d
 		JOIN public.ledger_entries c ON c.journal_id = d.journal_id AND c.entry_type = 'CREDIT'

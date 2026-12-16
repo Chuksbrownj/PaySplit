@@ -145,7 +145,7 @@ export function TransactionsPage() {
                     <Download className="h-4 w-4" /> Download PDF Receipt
                   </button>
                 )}
-                {selectedTx.transfer_id && (selectedTx.status === 'pending' || selectedTx.status === 'failed') && (
+                {selectedTx.category !== 'REVERSAL' && selectedTx.transfer_id && (selectedTx.status === 'pending' || selectedTx.status === 'failed') && (
                   <>
                     <button
                       type="button"
