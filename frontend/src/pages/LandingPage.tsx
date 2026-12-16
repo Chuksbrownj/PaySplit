@@ -68,11 +68,19 @@ export function LandingPage() {
           </div>
 
           <div className="lg:col-span-7">
-            <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#05080A] shadow-2xl">
+            <div className="relative lg:-mr-6">
               <img
                 src="/hero-figma.png"
                 alt="PaySplit salary dashboard preview on MacBook"
-                className="h-auto w-full object-cover"
+                className="block h-auto w-full select-none object-cover mix-blend-lighten"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    'linear-gradient(to bottom, #06090C 0%, transparent 14%, transparent 84%, #06090C 100%), linear-gradient(to right, #06090C 0%, transparent 18%, transparent 88%, #06090C 100%)',
+                }}
               />
             </div>
           </div>
