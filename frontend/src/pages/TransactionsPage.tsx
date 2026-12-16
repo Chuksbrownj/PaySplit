@@ -1,18 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowLeftRight, Download, FileSpreadsheet, FileText, RefreshCw, RotateCcw } from 'lucide-react';
+import { ArrowLeftRight, Download, FileSpreadsheet, FileText, Image, RefreshCw, RotateCcw, Share2 } from 'lucide-react';
 import { AppLayout } from '../components/Layout';
 import { AlertBanner, Card, EmptyState, LoadingState, StatusBadge, SubPageView } from '../components/UI';
-import { apiRequest, downloadProtectedFile } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
+import { apiRequest, downloadProtectedFile, fetchProtectedBlob } from '../lib/api';
 import { formatCategoryLabel, formatDateTime, formatSignedNaira, isCreditTransaction } from '../lib/format';
+import { renderReceiptImageBlob, shareOrDownloadFile } from '../lib/shareReceipt';
 import type { TransactionView } from '../types/api';
 
 export function TransactionsPage() {
+  const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [transactions, setTransactions] = useState<TransactionView[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [shareNote, setShareNote] = useState('');
 
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState(() => searchParams.get('category') || 'all');
@@ -21,6 +25,7 @@ export function TransactionsPage() {
   const [toDate, setToDate] = useState('');
 
   const [selectedTx, setSelectedTx] = useState<TransactionView | null>(null);
+  const [shareMenuOpen, setShareMenuOpen] = useState(false);
   const [downloading, setDownloading] = useState(false);
 
   const loadTransactions = useCallback(async () => {
@@ -79,10 +84,50 @@ export function TransactionsPage() {
   const handleReceipt = async (tx: TransactionView) => {
     setDownloading(true);
     setError('');
+    setShareNote('');
     try {
       await downloadProtectedFile(`/api/transactions/${tx.id}/receipt`, `paysplit-receipt-${tx.reference}.pdf`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not download receipt');
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const handleShareReceipt = async (tx: TransactionView, format: 'image' | 'pdf') => {
+    setDownloading(true);
+    setError('');
+    setShareNote('');
+    try {
+      const holder = user ? `${user.first_name} ${user.last_name}`.trim() : 'PaySplit User';
+      let file: File;
+      if (format === 'image') {
+        const blob = await renderReceiptImageBlob(tx, holder);
+        file = new File([blob], `paysplit-receipt-${tx.reference}.png`, { type: 'image/png' });
+      } else {
+        const { blob, filename } = await fetchProtectedBlob(
+          `/api/transactions/${tx.id}/receipt`,
+          `paysplit-receipt-${tx.reference}.pdf`,
+        );
+        file = new File([blob], filename, { type: 'application/pdf' });
+      }
+      const outcome = await shareOrDownloadFile(
+        file,
+        'PaySplit Transaction Receipt',
+        `${formatCategoryLabel(tx.category)} · ${formatSignedNaira(tx.amount_kobo, tx.category)} (${tx.reference})`,
+      );
+      setShareMenuOpen(false);
+      if (outcome === 'shared') {
+        setShareNote('Receipt shared successfully.');
+      } else if (outcome === 'downloaded') {
+        setShareNote(
+          format === 'image'
+            ? 'Receipt image saved. Native app sharing (WhatsApp, Telegram, Email) opens automatically on mobile devices.'
+            : 'Receipt PDF saved. Native app sharing (WhatsApp, Telegram, Email) opens automatically on mobile devices.',
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not share receipt');
     } finally {
       setDownloading(false);
     }
@@ -107,10 +152,15 @@ export function TransactionsPage() {
       <AppLayout title="Transaction Detail & Receipt">
         <div className="space-y-4">
           {error && <AlertBanner variant="error" message={error} />}
+          {shareNote && <AlertBanner variant="success" message={shareNote} />}
           <SubPageView
             title="Transaction Detail & Receipt"
             backLabel="Back to Transactions"
-            onBack={() => setSelectedTx(null)}
+            onBack={() => {
+              setSelectedTx(null);
+              setShareMenuOpen(false);
+              setShareNote('');
+            }}
           >
             <div className="space-y-4 text-sm">
               <div className="rounded-xl bg-[#FAF9F6] p-4 text-center">
@@ -138,14 +188,24 @@ export function TransactionsPage() {
 
               <div className="flex flex-wrap gap-2">
                 {selectedTx.status === 'success' && (
-                  <button
-                    type="button"
-                    disabled={downloading}
-                    onClick={() => void handleReceipt(selectedTx)}
-                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#33A7F5] py-2.5 text-xs font-semibold text-white"
-                  >
-                    <Download className="h-4 w-4" /> Download PDF Receipt
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      disabled={downloading}
+                      onClick={() => void handleReceipt(selectedTx)}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#33A7F5] py-2.5 text-xs font-semibold text-white disabled:opacity-60"
+                    >
+                      <Download className="h-4 w-4" /> Download PDF Receipt
+                    </button>
+                    <button
+                      type="button"
+                      disabled={downloading}
+                      onClick={() => setShareMenuOpen((open) => !open)}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#D0D5DD] bg-white px-4 py-2.5 text-xs font-semibold text-[#171918] hover:bg-[#FAF9F6] disabled:opacity-60"
+                    >
+                      <Share2 className="h-4 w-4 text-[#33A7F5]" /> Share
+                    </button>
+                  </>
                 )}
                 {selectedTx.category !== 'REVERSAL' && selectedTx.transfer_id && (selectedTx.status === 'pending' || selectedTx.status === 'failed') && (
                   <>
@@ -168,6 +228,39 @@ export function TransactionsPage() {
                   </>
                 )}
               </div>
+
+              {shareMenuOpen && (
+                <div className="space-y-3 rounded-xl border border-[#BAE2FD] bg-[#EAF6FF]/50 p-4">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-semibold text-[#17415D]">Choose format to share</p>
+                    <button
+                      type="button"
+                      onClick={() => setShareMenuOpen(false)}
+                      className="text-xs font-medium text-[#727A90] hover:underline"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      disabled={downloading}
+                      onClick={() => void handleShareReceipt(selectedTx, 'image')}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#D0D5DD] bg-white py-2.5 text-xs font-semibold text-[#171918] hover:border-[#33A7F5] disabled:opacity-60"
+                    >
+                      <Image className="h-4 w-4 text-[#33A7F5]" /> Share as Image
+                    </button>
+                    <button
+                      type="button"
+                      disabled={downloading}
+                      onClick={() => void handleShareReceipt(selectedTx, 'pdf')}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#D0D5DD] bg-white py-2.5 text-xs font-semibold text-[#171918] hover:border-[#33A7F5] disabled:opacity-60"
+                    >
+                      <FileText className="h-4 w-4 text-[#33A7F5]" /> Share as PDF
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </SubPageView>
         </div>

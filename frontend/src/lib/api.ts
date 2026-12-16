@@ -49,21 +49,27 @@ export async function apiRequest<T>(
   return data as T;
 }
 
-export async function downloadProtectedFile(path: string, fallbackName: string): Promise<void> {
+export async function fetchProtectedBlob(path: string, fallbackName: string): Promise<{ blob: Blob; filename: string }> {
   const token = localStorage.getItem(TOKEN_KEY);
   const res = await fetch(`${API_BASE}${path}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
   if (!res.ok) {
-    throw new ApiError('Failed to download file', res.status);
+    throw new ApiError('Failed to fetch file', res.status);
   }
   const blob = await res.blob();
+  const disposition = res.headers.get('Content-Disposition');
+  const match = disposition?.match(/filename=([^;]+)/i);
+  const filename = match ? match[1].replace(/"/g, '').trim() : fallbackName;
+  return { blob, filename };
+}
+
+export async function downloadProtectedFile(path: string, fallbackName: string): Promise<void> {
+  const { blob, filename } = await fetchProtectedBlob(path, fallbackName);
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  const disposition = res.headers.get('Content-Disposition');
-  const match = disposition?.match(/filename=([^;]+)/i);
-  link.download = match ? match[1].replace(/"/g, '').trim() : fallbackName;
+  link.download = filename;
   document.body.appendChild(link);
   link.click();
   link.remove();
