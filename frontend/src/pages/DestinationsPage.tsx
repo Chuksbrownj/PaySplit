@@ -24,10 +24,10 @@ export function DestinationsPage() {
   const [success, setSuccess] = useState('');
 
   const [walletModalOpen, setWalletModalOpen] = useState(false);
-  const [wForm, setWForm] = useState({ name: '', category: 'Savings', target: '', description: '' });
+  const [wForm, setWForm] = useState({ name: '', category: 'Savings', customCategory: '', target: '', description: '' });
   const [selectedWallet, setSelectedWallet] = useState<Wallet | null>(null);
   const [editingWallet, setEditingWallet] = useState(false);
-  const [editWForm, setEditWForm] = useState({ name: '', category: 'Savings', target: '', description: '' });
+  const [editWForm, setEditWForm] = useState({ name: '', category: 'Savings', customCategory: '', target: '', description: '' });
   const [moveAmount, setMoveAmount] = useState('');
   const [confirmMoveKobo, setConfirmMoveKobo] = useState<number | null>(null);
   const [movingFunds, setMovingFunds] = useState(false);
@@ -36,6 +36,7 @@ export function DestinationsPage() {
   const [bForm, setBForm] = useState({
     name: '',
     category: 'Family',
+    customCategory: '',
     bank_code: '',
     bank_name: '',
     account_number: '',
@@ -71,6 +72,11 @@ export function DestinationsPage() {
   const handleSaveWallet = async (goToRule: boolean) => {
     setError('');
     setSuccess('');
+    const finalCategory = wForm.category === 'Other' ? wForm.customCategory.trim() : wForm.category;
+    if (!finalCategory) {
+      setError('Enter a custom category title.');
+      return;
+    }
     let targetKobo: number | null = null;
     if (wForm.target.trim()) {
       targetKobo = nairaToKobo(wForm.target);
@@ -84,13 +90,13 @@ export function DestinationsPage() {
         method: 'POST',
         body: JSON.stringify({
           name: wForm.name,
-          category: wForm.category,
+          category: finalCategory,
           target_amount_kobo: targetKobo,
           description: wForm.description || null,
         }),
       });
       setWalletModalOpen(false);
-      setWForm({ name: '', category: 'Savings', target: '', description: '' });
+      setWForm({ name: '', category: 'Savings', customCategory: '', target: '', description: '' });
       await loadAll();
       if (goToRule) {
         navigate(`/split-rules?destType=wallet&destId=${res.wallet.id}`);
@@ -103,9 +109,11 @@ export function DestinationsPage() {
   };
 
   const openEditWallet = (w: Wallet) => {
+    const isPreset = WALLET_CATEGORIES.includes(w.category) && w.category !== 'Other';
     setEditWForm({
       name: w.name,
-      category: w.category,
+      category: isPreset ? w.category : 'Other',
+      customCategory: isPreset ? '' : w.category === 'Other' ? '' : w.category,
       target: w.target_amount_kobo ? String(w.target_amount_kobo / 100) : '',
       description: w.description || '',
     });
@@ -117,6 +125,11 @@ export function DestinationsPage() {
     if (!selectedWallet) return;
     setError('');
     setSuccess('');
+    const finalCategory = editWForm.category === 'Other' ? editWForm.customCategory.trim() : editWForm.category;
+    if (!finalCategory) {
+      setError('Enter a custom category title.');
+      return;
+    }
     let targetKobo: number | null = null;
     if (!clearTarget && editWForm.target.trim()) {
       targetKobo = nairaToKobo(editWForm.target);
@@ -130,7 +143,7 @@ export function DestinationsPage() {
         method: 'PUT',
         body: JSON.stringify({
           name: editWForm.name,
-          category: editWForm.category,
+          category: finalCategory,
           target_amount_kobo: targetKobo,
           clear_target: clearTarget || !editWForm.target.trim(),
           description: editWForm.description || null,
@@ -231,13 +244,26 @@ export function DestinationsPage() {
   const handleSaveBeneficiary = async (goToRule: boolean) => {
     setError('');
     setSuccess('');
+    const finalCategory = bForm.category === 'Other' ? bForm.customCategory.trim() : bForm.category;
+    if (!finalCategory) {
+      setError('Enter a custom category title.');
+      return;
+    }
     try {
       const res = await apiRequest<{ beneficiary: Beneficiary }>('/api/beneficiaries', {
         method: 'POST',
-        body: JSON.stringify(bForm),
+        body: JSON.stringify({
+          name: bForm.name,
+          category: finalCategory,
+          bank_code: bForm.bank_code,
+          bank_name: bForm.bank_name,
+          account_number: bForm.account_number,
+          account_name: bForm.account_name,
+          narration: bForm.narration,
+        }),
       });
       setBenModalOpen(false);
-      setBForm({ name: '', category: 'Family', bank_code: '', bank_name: '', account_number: '', account_name: '', narration: '' });
+      setBForm({ name: '', category: 'Family', customCategory: '', bank_code: '', bank_name: '', account_number: '', account_name: '', narration: '' });
       await loadAll();
       if (goToRule) {
         navigate(`/split-rules?destType=beneficiary&destId=${res.beneficiary.id}`);
@@ -320,6 +346,20 @@ export function DestinationsPage() {
                   {WALLET_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
               </div>
+              {wForm.category === 'Other' && (
+                <div>
+                  <label htmlFor="w-custom-cat" className="mb-1 block text-xs font-medium">Custom Category Title *</label>
+                  <input
+                    id="w-custom-cat"
+                    required
+                    maxLength={40}
+                    placeholder="e.g. Car Maintenance"
+                    value={wForm.customCategory}
+                    onChange={(e) => setWForm({ ...wForm, customCategory: e.target.value })}
+                    className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+              )}
               <div>
                 <label htmlFor="w-target" className="mb-1 block text-xs font-medium">Optional Target Amount (₦)</label>
                 <input
@@ -480,6 +520,20 @@ export function DestinationsPage() {
                         </select>
                       </div>
                     </div>
+                    {editWForm.category === 'Other' && (
+                      <div>
+                        <label htmlFor="ew-custom-cat" className="mb-1 block text-xs font-medium">Custom Category Title *</label>
+                        <input
+                          id="ew-custom-cat"
+                          required
+                          maxLength={40}
+                          placeholder="e.g. Car Maintenance"
+                          value={editWForm.customCategory}
+                          onChange={(e) => setEditWForm({ ...editWForm, customCategory: e.target.value })}
+                          className="w-full rounded-xl border border-[#D0D5DD] px-3 py-2 text-sm"
+                        />
+                      </div>
+                    )}
                     <div>
                       <label htmlFor="ew-target" className="mb-1 block text-xs font-medium">Target Amount (₦, leave blank to remove)</label>
                       <input
@@ -614,6 +668,20 @@ export function DestinationsPage() {
                   </select>
                 </div>
               </div>
+              {bForm.category === 'Other' && (
+                <div>
+                  <label htmlFor="b-custom-cat" className="mb-1 block text-xs font-medium">Custom Category Title *</label>
+                  <input
+                    id="b-custom-cat"
+                    required
+                    maxLength={40}
+                    placeholder="e.g. Personal Savings, Charity, Landlord"
+                    value={bForm.customCategory}
+                    onChange={(e) => setBForm({ ...bForm, customCategory: e.target.value })}
+                    className="w-full rounded-xl border border-[#D0D5DD] px-3 py-2 text-sm"
+                  />
+                </div>
+              )}
               <div>
                 <label htmlFor="b-bank" className="mb-1 block text-xs font-medium">Bank *</label>
                 <select
@@ -661,7 +729,12 @@ export function DestinationsPage() {
               <div className="flex flex-col gap-2 pt-2 sm:flex-row">
                 <button
                   type="button"
-                  disabled={resolvingBank || !bForm.account_name || !bForm.name.trim()}
+                  disabled={
+                    resolvingBank ||
+                    !bForm.account_name ||
+                    !bForm.name.trim() ||
+                    (bForm.category === 'Other' && !bForm.customCategory.trim())
+                  }
                   onClick={() => void handleSaveBeneficiary(false)}
                   className="flex-1 rounded-xl border border-[#D0D5DD] py-2.5 text-sm font-semibold text-[#171918] disabled:opacity-50"
                 >
@@ -669,7 +742,12 @@ export function DestinationsPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={resolvingBank || !bForm.account_name || !bForm.name.trim()}
+                  disabled={
+                    resolvingBank ||
+                    !bForm.account_name ||
+                    !bForm.name.trim() ||
+                    (bForm.category === 'Other' && !bForm.customCategory.trim())
+                  }
                   onClick={() => void handleSaveBeneficiary(true)}
                   className="flex-1 rounded-xl bg-[#33A7F5] py-2.5 text-sm font-semibold text-white disabled:opacity-50"
                 >

@@ -18,22 +18,22 @@ var (
 	ErrWalletNotFound       = errors.New("wallet not found")
 	ErrWalletHasBalance     = errors.New("cannot delete a wallet with a non-zero balance")
 	ErrBeneficiaryNotFound  = errors.New("beneficiary not found")
-	ErrInvalidCategory      = errors.New("invalid category selected")
+	ErrInvalidCategory      = errors.New("category must be between 1 and 40 characters")
 	ErrInvalidAccountNumber = errors.New("account number must be 10 digits")
 )
 
 var (
 	nubanRegex = regexp.MustCompile(`^\d{10}$`)
-
-	validWalletCategories = map[string]bool{
-		"Savings": true, "Emergency": true, "Rent": true, "Bills": true,
-		"Education": true, "Travel": true, "Investment": true, "Other": true,
-	}
-	validBeneficiaryCategories = map[string]bool{
-		"Family": true, "Personal": true, "Rent": true, "Utilities": true,
-		"Education": true, "Bills": true, "Other": true,
-	}
 )
+
+// Allow preset and custom category titles up to 40 characters.
+func normalizeCategory(raw string) (string, error) {
+	c := strings.TrimSpace(raw)
+	if c == "" || len([]rune(c)) > 40 {
+		return "", ErrInvalidCategory
+	}
+	return c, nil
+}
 
 type LinkedRuleSummary struct {
 	ID              string `json:"id"`
@@ -109,8 +109,9 @@ func (s *DestinationService) CreateWallet(ctx context.Context, userID, name, cat
 	if strings.TrimSpace(name) == "" {
 		return Wallet{}, errors.New("wallet name is required")
 	}
-	if !validWalletCategories[category] {
-		return Wallet{}, ErrInvalidCategory
+	cleanCategory, err := normalizeCategory(category)
+	if err != nil {
+		return Wallet{}, err
 	}
 	if targetKobo != nil && *targetKobo <= 0 {
 		return Wallet{}, errors.New("target amount must be greater than zero")
@@ -118,11 +119,11 @@ func (s *DestinationService) CreateWallet(ctx context.Context, userID, name, cat
 
 	var id string
 	var createdAt time.Time
-	err := s.pool.QueryRow(ctx, `
+	err = s.pool.QueryRow(ctx, `
 		INSERT INTO public.accounts (user_id, account_type, label, category, target_amount_kobo, description, currency)
 		VALUES ($1, 'wallet', $2, $3, $4, $5, 'NGN')
 		RETURNING id, created_at
-	`, userID, strings.TrimSpace(name), category, targetKobo, cleanOpt(description)).Scan(&id, &createdAt)
+	`, userID, strings.TrimSpace(name), cleanCategory, targetKobo, cleanOpt(description)).Scan(&id, &createdAt)
 	if err != nil {
 		return Wallet{}, fmt.Errorf("failed to create wallet: %w", err)
 	}
@@ -202,10 +203,11 @@ func (s *DestinationService) UpdateWallet(ctx context.Context, userID, walletID 
 	}
 	newCategory := current.Category
 	if category != nil {
-		if !validWalletCategories[*category] {
-			return Wallet{}, ErrInvalidCategory
+		cleanCategory, err := normalizeCategory(*category)
+		if err != nil {
+			return Wallet{}, err
 		}
-		newCategory = *category
+		newCategory = cleanCategory
 	}
 
 	newTarget := current.TargetAmountKobo
@@ -289,8 +291,9 @@ func (s *DestinationService) CreateBeneficiary(ctx context.Context, userID, name
 	if strings.TrimSpace(name) == "" {
 		return Beneficiary{}, errors.New("beneficiary name is required")
 	}
-	if !validBeneficiaryCategories[category] {
-		return Beneficiary{}, ErrInvalidCategory
+	cleanCategory, err := normalizeCategory(category)
+	if err != nil {
+		return Beneficiary{}, err
 	}
 	cleanAccNum := strings.TrimSpace(accountNumber)
 	if !nubanRegex.MatchString(cleanAccNum) {
@@ -328,7 +331,7 @@ func (s *DestinationService) CreateBeneficiary(ctx context.Context, userID, name
 		)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		RETURNING id
-	`, userID, strings.TrimSpace(name), category, strings.TrimSpace(bankCode), strings.TrimSpace(bankName),
+	`, userID, strings.TrimSpace(name), cleanCategory, strings.TrimSpace(bankCode), strings.TrimSpace(bankName),
 		cleanAccNum, resolvedName, cleanOpt(narration), recipientCode).Scan(&id)
 	if err != nil {
 		return Beneficiary{}, fmt.Errorf("failed to save beneficiary: %w", err)
@@ -405,10 +408,11 @@ func (s *DestinationService) UpdateBeneficiary(ctx context.Context, userID, bene
 		curName = strings.TrimSpace(*name)
 	}
 	if category != nil {
-		if !validBeneficiaryCategories[*category] {
-			return Beneficiary{}, ErrInvalidCategory
+		cleanCategory, err := normalizeCategory(*category)
+		if err != nil {
+			return Beneficiary{}, err
 		}
-		curCat = *category
+		curCat = cleanCategory
 	}
 	if narration != nil {
 		curNarration = cleanOpt(narration)
