@@ -18,7 +18,7 @@ export function SettingsPage() {
   const [firstName, setFirstName] = useState(user?.first_name || '');
   const [lastName, setLastName] = useState(user?.last_name || '');
   const [phone, setPhone] = useState(user?.phone_number || '');
-  const [payDay, setPayDay] = useState(user?.pay_day_of_month || 25);
+  const [payDay, setPayDay] = useState(String(user?.pay_day_of_month || 25));
 
   const [prefs, setPrefs] = useState<NotificationPreferences>(
     user?.notification_preferences || {
@@ -43,7 +43,7 @@ export function SettingsPage() {
       setFirstName(user.first_name);
       setLastName(user.last_name);
       setPhone(user.phone_number || '');
-      setPayDay(user.pay_day_of_month);
+      setPayDay(String(user.pay_day_of_month || 25));
       setPrefs(user.notification_preferences);
     }
     if (user?.role !== 'admin') {
@@ -55,6 +55,11 @@ export function SettingsPage() {
     e.preventDefault();
     setError('');
     setSuccess('');
+    const parsedDay = Number(payDay);
+    if (user?.role !== 'admin' && (!payDay.trim() || !Number.isInteger(parsedDay) || parsedDay < 1 || parsedDay > 31)) {
+      setError('Expected Salary Day must be between 1 and 31.');
+      return;
+    }
     try {
       await apiRequest<{ user: UserProfile }>('/api/profile', {
         method: 'PUT',
@@ -62,7 +67,7 @@ export function SettingsPage() {
           first_name: firstName,
           last_name: lastName,
           phone_number: phone || undefined,
-          pay_day_of_month: Number(payDay),
+          pay_day_of_month: user?.role === 'admin' ? undefined : parsedDay,
         }),
       });
       await refreshProfile();
@@ -210,11 +215,13 @@ export function SettingsPage() {
                   <label htmlFor="st-day" className="mb-1 block text-xs font-medium">Expected Salary Day (1–31)</label>
                   <input
                     id="st-day"
-                    type="number"
-                    min={1}
-                    max={31}
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={2}
+                    placeholder="e.g. 25"
+                    required
                     value={payDay}
-                    onChange={(e) => setPayDay(Number(e.target.value))}
+                    onChange={(e) => setPayDay(e.target.value.replace(/\D/g, '').slice(0, 2))}
                     className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2 text-sm"
                   />
                 </div>
