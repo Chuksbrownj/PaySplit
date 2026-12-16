@@ -50,7 +50,7 @@ func (h *RulesHandler) CreateRule(w http.ResponseWriter, r *http.Request) {
 		Status:          req.Status,
 	})
 	if err != nil {
-		if errors.Is(err, core.ErrRuleAlreadyExists) {
+		if errors.Is(err, core.ErrRuleAlreadyExists) || errors.Is(err, core.ErrPriorityAlreadyUsed) {
 			WriteError(w, http.StatusConflict, err.Error())
 			return
 		}
@@ -122,6 +122,10 @@ func (h *RulesHandler) UpdateRule(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, core.ErrRuleNotFound) {
 			WriteError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		if errors.Is(err, core.ErrPriorityAlreadyUsed) {
+			WriteError(w, http.StatusConflict, err.Error())
 			return
 		}
 		if errors.Is(err, core.ErrRuleKycRequired) {

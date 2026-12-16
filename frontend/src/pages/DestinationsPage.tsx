@@ -4,7 +4,7 @@ import { ArrowRightLeft, Building2, Pencil, Plus, Trash2, Users, Wallet as Walle
 import { AppLayout } from '../components/Layout';
 import { AlertBanner, Card, EmptyState, LoadingState, StatusBadge, SubPageView } from '../components/UI';
 import { apiRequest } from '../lib/api';
-import { formatBps, formatDate, formatNaira, nairaToKobo } from '../lib/format';
+import { finalizeMoneyInput, formatBps, formatDate, formatMoneyInput, formatNaira, koboToMoneyInput, nairaToKobo } from '../lib/format';
 import type { Beneficiary, Wallet } from '../types/api';
 
 const WALLET_CATEGORIES = ['Savings', 'Emergency', 'Rent', 'Bills', 'Education', 'Travel', 'Investment', 'Other'];
@@ -114,7 +114,7 @@ export function DestinationsPage() {
       name: w.name,
       category: isPreset ? w.category : 'Other',
       customCategory: isPreset ? '' : w.category === 'Other' ? '' : w.category,
-      target: w.target_amount_kobo ? String(w.target_amount_kobo / 100) : '',
+      target: koboToMoneyInput(w.target_amount_kobo),
       description: w.description || '',
     });
     setEditingWallet(true);
@@ -364,9 +364,11 @@ export function DestinationsPage() {
                 <label htmlFor="w-target" className="mb-1 block text-xs font-medium">Optional Target Amount (₦)</label>
                 <input
                   id="w-target"
-                  placeholder="e.g. 500000"
+                  inputMode="decimal"
+                  placeholder="e.g. 500,000.00"
                   value={wForm.target}
-                  onChange={(e) => setWForm({ ...wForm, target: e.target.value })}
+                  onChange={(e) => setWForm({ ...wForm, target: formatMoneyInput(e.target.value) })}
+                  onBlur={(e) => setWForm({ ...wForm, target: finalizeMoneyInput(e.target.value) })}
                   className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm"
                 />
                 <p className="mt-1 text-[11px] text-[#727A90]">Informational progress tracking only — funds are never locked.</p>
@@ -538,9 +540,11 @@ export function DestinationsPage() {
                       <label htmlFor="ew-target" className="mb-1 block text-xs font-medium">Target Amount (₦, leave blank to remove)</label>
                       <input
                         id="ew-target"
-                        placeholder="e.g. 500000"
+                        inputMode="decimal"
+                        placeholder="e.g. 500,000.00"
                         value={editWForm.target}
-                        onChange={(e) => setEditWForm({ ...editWForm, target: e.target.value })}
+                        onChange={(e) => setEditWForm({ ...editWForm, target: formatMoneyInput(e.target.value) })}
+                        onBlur={(e) => setEditWForm({ ...editWForm, target: finalizeMoneyInput(e.target.value) })}
                         className="w-full rounded-xl border border-[#D0D5DD] px-3 py-2 text-sm"
                       />
                     </div>
@@ -605,9 +609,11 @@ export function DestinationsPage() {
                       <div className="flex gap-2">
                         <input
                           id="move-amt"
-                          placeholder="Amount in Naira"
+                          inputMode="decimal"
+                          placeholder="e.g. 50,000.00"
                           value={moveAmount}
-                          onChange={(e) => setMoveAmount(e.target.value)}
+                          onChange={(e) => setMoveAmount(formatMoneyInput(e.target.value))}
+                          onBlur={(e) => setMoveAmount(finalizeMoneyInput(e.target.value))}
                           className="flex-1 rounded-xl border border-[#D0D5DD] px-3 py-2 text-sm"
                         />
                         <button type="submit" className="rounded-xl bg-[#171918] px-4 py-2 text-xs font-semibold text-white">

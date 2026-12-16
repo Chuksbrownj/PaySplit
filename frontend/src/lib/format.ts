@@ -18,6 +18,34 @@ export function nairaToKobo(raw: string): number | null {
   return Number.isSafeInteger(kobo) && kobo > 0 ? kobo : null;
 }
 
+// Format currency text input with thousand commas while typing.
+export function formatMoneyInput(raw: string): string {
+  const cleaned = raw.replace(/[^\d.]/g, '');
+  if (!cleaned) return '';
+  const dotIdx = cleaned.indexOf('.');
+  const wholeRaw = (dotIdx >= 0 ? cleaned.slice(0, dotIdx) : cleaned).replace(/^0+(?=\d)/, '');
+  const formattedWhole = wholeRaw ? wholeRaw.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : '0';
+  if (dotIdx < 0) return formattedWhole;
+  const fracRaw = cleaned.slice(dotIdx + 1).replace(/\./g, '').slice(0, 2);
+  return `${formattedWhole}.${fracRaw}`;
+}
+
+// Pad formatted money input to two decimal places on blur.
+export function finalizeMoneyInput(raw: string): string {
+  const formatted = formatMoneyInput(raw);
+  if (!formatted) return '';
+  const [whole, frac = ''] = formatted.split('.');
+  return `${whole}.${frac.padEnd(2, '0')}`;
+}
+
+// Format stored kobo integer for pre-filling money inputs.
+export function koboToMoneyInput(kobo: number | undefined | null): string {
+  if (!kobo) return '';
+  const naira = Math.floor(Math.abs(kobo) / 100);
+  const rem = String(Math.abs(kobo) % 100).padStart(2, '0');
+  return `${naira.toLocaleString('en-NG')}.${rem}`;
+}
+
 export function formatBps(bps: number | undefined | null): string {
   if (!bps) return '0%';
   const pct = bps / 100;

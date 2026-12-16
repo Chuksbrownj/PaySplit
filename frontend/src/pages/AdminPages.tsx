@@ -4,7 +4,7 @@ import { ArrowRight, Play, Search } from 'lucide-react';
 import { AppLayout } from '../components/Layout';
 import { AlertBanner, Card, EmptyState, LoadingState, StatusBadge, SubPageView } from '../components/UI';
 import { apiRequest } from '../lib/api';
-import { formatBps, formatDate, formatDateTime, formatNaira, nairaToKobo } from '../lib/format';
+import { finalizeMoneyInput, formatBps, formatDate, formatDateTime, formatMoneyInput, formatNaira, nairaToKobo } from '../lib/format';
 import type { AdminOverview, AdminSalaryTxItem, AdminUserDetail, AdminUserListItem, SplitExecution } from '../types/api';
 import { SettingsPage } from './SettingsPage';
 
@@ -134,7 +134,7 @@ export function AdminUsersPage() {
   const [error, setError] = useState('');
 
   const [detail, setDetail] = useState<AdminUserDetail | null>(null);
-  const [payInAmount, setPayInAmount] = useState('600000');
+  const [payInAmount, setPayInAmount] = useState('600,000.00');
   const [payInRunning, setPayInRunning] = useState(false);
   const [payInResult, setPayInResult] = useState<SplitExecution | null>(null);
 
@@ -156,7 +156,7 @@ export function AdminUsersPage() {
   const openUserDetail = async (id: string) => {
     setError('');
     setPayInResult(null);
-    setPayInAmount('600000');
+    setPayInAmount('600,000.00');
     try {
       const res = await apiRequest<AdminUserDetail>(`/api/admin/users/${id}`);
       setDetail(res);
@@ -236,9 +236,11 @@ export function AdminUsersPage() {
                   <div className="flex gap-2">
                     <input
                       aria-label="Test salary amount in Naira"
+                      inputMode="decimal"
                       value={payInAmount}
-                      onChange={(e) => setPayInAmount(e.target.value)}
-                      placeholder="600000"
+                      onChange={(e) => setPayInAmount(formatMoneyInput(e.target.value))}
+                      onBlur={(e) => setPayInAmount(finalizeMoneyInput(e.target.value))}
+                      placeholder="600,000.00"
                       className="flex-1 rounded-xl border border-[#D0D5DD] bg-white px-3 py-2 text-sm"
                     />
                     <button

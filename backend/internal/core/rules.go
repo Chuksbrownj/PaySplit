@@ -17,6 +17,7 @@ var (
 	ErrRuleAlreadyExists      = errors.New("this destination already has a split rule; reconfigure the existing rule instead")
 	ErrRuleKycRequired        = errors.New("identity verification (KYC) must be approved before activating a split rule")
 	ErrPercentageOverAllocate = errors.New("total active percentage rules cannot exceed 100%")
+	ErrPriorityAlreadyUsed    = errors.New("that priority is already assigned to another split rule")
 )
 
 type SplitRule struct {
@@ -99,6 +100,10 @@ func (s *RuleService) CreateRule(ctx context.Context, userID string, input RuleI
 			return SplitRule{}, ErrBeneficiaryNotFound
 		}
 		targetBeneficiaryID = &input.DestinationID
+	}
+
+	if err := s.checkPriorityAvailable(ctx, userID, "", input.Priority); err != nil {
+		return SplitRule{}, err
 	}
 
 	if status == "active" && input.RuleType == "percentage" && input.PercentageBps != nil {
@@ -236,6 +241,9 @@ func (s *RuleService) UpdateRule(ctx context.Context, userID, ruleID string, nam
 		if *priority < 1 || *priority > 10 {
 			return SplitRule{}, errors.New("priority must be between 1 and 10")
 		}
+		if err := s.checkPriorityAvailable(ctx, userID, ruleID, *priority); err != nil {
+			return SplitRule{}, err
+		}
 		newPriority = *priority
 	}
 
@@ -336,6 +344,24 @@ func (s *RuleService) checkTotalPercentage(ctx context.Context, userID, excludeR
 	}
 	if existingBps+addedBps > 10000 {
 		return ErrPercentageOverAllocate
+	}
+	return nil
+}
+
+// Reject duplicate priority numbers across a user's split rules.
+func (s *RuleService) checkPriorityAvailable(ctx context.Context, userID, excludeRuleID string, priority int) error {
+	var taken bool
+	err := s.pool.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1 FROM public.split_rules
+			WHERE user_id = $1 AND priority = $2 AND id::TEXT != $3
+		)
+	`, userID, priority, excludeRuleID).Scan(&taken)
+	if err != nil {
+		return err
+	}
+	if taken {
+		return ErrPriorityAlreadyUsed
 	}
 	return nil
 }

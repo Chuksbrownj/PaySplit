@@ -5,8 +5,16 @@ import { AppLayout } from '../components/Layout';
 import { AlertBanner, Card, EmptyState, LoadingState, StatusBadge, SubPageView } from '../components/UI';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../lib/api';
-import { formatBps, formatDateTime, formatNaira, nairaToKobo } from '../lib/format';
+import { finalizeMoneyInput, formatBps, formatDateTime, formatMoneyInput, formatNaira, koboToMoneyInput, nairaToKobo } from '../lib/format';
 import type { Beneficiary, SplitExecution, SplitRule, Wallet } from '../types/api';
+
+const PRIORITY_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+
+// Pick the lowest unused priority slot from 1 to 10.
+function getNextAvailablePriority(allRules: SplitRule[], excludeRuleId?: string | null): number {
+  const used = new Set(allRules.filter((r) => r.id !== excludeRuleId).map((r) => r.priority));
+  return PRIORITY_SLOTS.find((p) => !used.has(p)) ?? 1;
+}
 
 // Compute next expected monthly split date with month-end clamping (FR-08).
 function getNextExpectedSplitDate(payDay: number): string {
@@ -93,6 +101,7 @@ export function SplitRulesPage() {
         ...f,
         destination_type: destType === 'beneficiary' ? 'beneficiary' : 'wallet',
         destination_id: destId,
+        priority: getNextAvailablePriority(rules),
         status: user?.kyc_status === 'approved' ? 'active' : 'draft',
       }));
       setModalOpen(true);
@@ -112,14 +121,15 @@ export function SplitRulesPage() {
   const openEditModal = (rule: SplitRule) => {
     setEditingRuleId(rule.id);
     setReviewStep(false);
+    const conflictExists = rules.some((r) => r.id !== rule.id && r.priority === rule.priority);
     setForm({
       name: rule.name,
       destination_type: rule.destination_type,
       destination_id: rule.target_account_id || rule.beneficiary_id || '',
       rule_type: rule.rule_type,
-      amount_naira: rule.fixed_amount_kobo ? String(rule.fixed_amount_kobo / 100) : '',
+      amount_naira: koboToMoneyInput(rule.fixed_amount_kobo),
       percentage: rule.percentage_bps ? String(rule.percentage_bps / 100) : '',
-      priority: rule.priority,
+      priority: conflictExists ? getNextAvailablePriority(rules, rule.id) : rule.priority,
       status: rule.status,
     });
     setModalOpen(true);
@@ -247,6 +257,13 @@ export function SplitRulesPage() {
     return matchStatus && matchSearch;
   });
 
+  const usedPriorities = new Map<number, string>();
+  for (const r of rules) {
+    if (r.id !== editingRuleId && !usedPriorities.has(r.priority)) {
+      usedPriorities.set(r.priority, r.name);
+    }
+  }
+
   const availableDestinations =
     form.destination_type === 'wallet'
       ? wallets.filter((w) => !w.linked_rule || w.id === form.destination_id)
@@ -296,6 +313,9 @@ export function SplitRulesPage() {
                           </button>
                         ))}
                       </div>
+                      <p className="mt-1 text-[11px] text-[#727A90]">
+                        Choose either a Wallet or a Beneficiary for this rule.
+                      </p>
                     </div>
 
                     <div>
@@ -348,18 +368,24 @@ export function SplitRulesPage() {
                   </div>
                   <div>
                     <label htmlFor="sr-prio" className="mb-1 block text-xs font-medium">Priority (1 = Highest) *</label>
-                    <input
+                    <select
                       id="sr-prio"
-                      type="number"
-                      min={1}
-                      max={10}
                       required
                       value={form.priority}
                       onChange={(e) => setForm({ ...form, priority: Number(e.target.value) })}
-                      className="w-full rounded-xl border border-[#D0D5DD] px-3 py-2.5 text-sm"
-                    />
+                      className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3 py-2.5 text-sm"
+                    >
+                      {PRIORITY_SLOTS.map((p) => {
+                        const takenBy = usedPriorities.get(p);
+                        return (
+                          <option key={p} value={p} disabled={Boolean(takenBy)}>
+                            {takenBy ? `Priority ${p} (Used by ${takenBy})` : `Priority ${p}`}
+                          </option>
+                        );
+                      })}
+                    </select>
                     <p className="mt-1 text-[11px] text-[#727A90]">
-                      1 runs first, 10 runs last.
+                      1 runs first, 10 runs last. Taken slots are locked.
                     </p>
                   </div>
                 </div>
@@ -370,10 +396,12 @@ export function SplitRulesPage() {
                     <input
                       key="sr-amt"
                       id="sr-amt"
+                      inputMode="decimal"
                       required
-                      placeholder="e.g. 100000"
+                      placeholder="e.g. 100,000.00"
                       value={form.amount_naira}
-                      onChange={(e) => setForm({ ...form, amount_naira: e.target.value })}
+                      onChange={(e) => setForm({ ...form, amount_naira: formatMoneyInput(e.target.value) })}
+                      onBlur={(e) => setForm({ ...form, amount_naira: finalizeMoneyInput(e.target.value) })}
                       className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm"
                     />
                   </div>
@@ -411,7 +439,7 @@ export function SplitRulesPage() {
               <div className="space-y-4 text-sm">
                 <div className="rounded-xl bg-[#FAF9F6] p-4 space-y-2">
                   <p><strong>Rule Name:</strong> {form.name}</p>
-                  <p><strong>Allocation:</strong> {form.rule_type === 'fixed' ? `₦${form.amount_naira}` : `${form.percentage}% of original salary`}</p>
+                  <p><strong>Allocation:</strong> {form.rule_type === 'fixed' ? formatNaira(nairaToKobo(form.amount_naira)) : `${form.percentage}% of original salary`}</p>
                   <p><strong>Priority:</strong> P{form.priority}</p>
                 </div>
                 {user?.kyc_status !== 'approved' && (
@@ -571,7 +599,7 @@ export function SplitRulesPage() {
                 rule_type: 'fixed',
                 amount_naira: '',
                 percentage: '',
-                priority: 1,
+                priority: getNextAvailablePriority(rules),
                 status: user?.kyc_status === 'approved' ? 'active' : 'draft',
               });
               setModalOpen(true);
