@@ -10,15 +10,17 @@ PaySplit is an end-to-end fintech application that receives incoming salary paym
 ## Architecture Overview
 
 - **Hexagonal Backend (`backend/` — Go 1.26):**
-  - `internal/ports`: Vendor-neutral interfaces (`VerificationProvider`, `PaymentProvider`, `EmailProvider`).
-  - `internal/adapters`: Regional KYC adapters (**Dojah** for Nigeria NIN/BVN + selfie liveness, **Persona** for international KYC), **Paystack** payments (dedicated virtual accounts, bank resolution, recipients, transfers, HMAC-SHA512 webhooks), and **Brevo** (with Resend fallback) asynchronous transactional emails.
-  - `internal/core`: Zero-vendor-dependency business logic—pure `int64` Kobo + Basis-Points split engine (`CalculateSplitPlan`), immutable double-entry ledger, idempotent transfer reconciliation, PDF receipt & CSV/PDF statement generation, and Admin portal services.
-  - `internal/handlers`: REST API endpoints, JWT/role/KYC middleware, and per-IP sliding-window rate limiting.
+  - `internal/ports`: Vendor-neutral interfaces (`VerificationProvider`, `PaymentProvider`, `EmailProvider` with attachment support).
+  - `internal/adapters`: Regional KYC adapters (**Dojah** for Nigeria NIN/BVN + selfie liveness. **Persona** for international KYC), **Paystack** payments (dedicated virtual accounts, 6-hour cached bank list, real-time NUBAN resolution, transfer recipients, payouts, HMAC-SHA512 webhooks), and **Brevo** (with Resend fallback) asynchronous transactional emails.
+  - `internal/core`: Zero-vendor-dependency business logic—pure `int64` Kobo + Basis-Points split engine (`CalculateSplitPlan`), immutable double-entry ledger with `clock_timestamp()` ordering and automatic `REVERSAL` journals, idempotent transfer reconciliation, bank-grade PDF receipts & CSV/PDF statements, automatic 1st-of-month emailed PDF statements, and Admin portal + Audit Logs services.
+  - `internal/handlers`: REST API endpoints, JWT/role/KYC middleware, panic recovery, Gzip compression, `http.Server` timeouts, and bounded per-IP sliding-window rate limiting.
   - `openapi.yaml`: OpenAPI 3.0 specification (also served live at `GET /api/openapi.yaml`).
-- **Frontend (`frontend/` — React + TypeScript + Vite + Tailwind CSS):**
-  - Responsive web application matching the PaySplit Figma design (`#33A7F5` brand accent, `#FAF9F6` canvas), supporting customer onboarding/KYC, Wallets, Beneficiaries, Split Rule Builder, Run Now preview/execution, Transactions/Receipts/Statements, Settings, and a separate Admin Console (`/admin`).
-- **Database (PostgreSQL on Supabase):**
-  - Double-entry `ledger_entries` with balanced `DEBIT`/`CREDIT` journals, derived `account_balances` SQL view, `pay_cycles` + `pay_cycle_allocations` snapshots, `salary_deposits`, `transfers`, `notifications`, and `audit_logs`.
+- 
+**Frontend (`frontend/` — React + TypeScript + Vite + Tailwind CSS):**
+  - Responsive web application matching the PaySplit Figma design (`#33A7F5` brand accent, `#FAF9F6` canvas, plus full Dark Mode), featuring customer onboarding/KYC, Wallets & Beneficiaries, deterministic Split Rules, Run Now preview/execution, Transactions with color-coded `+/-` amounts, shareable Image/PDF receipts, CSV/PDF statements, JSON account data export, 15-minute inactivity auto-logout, route-level code splitting, and a separate Admin Console (`/admin`) with Audit Logs.
+- 
+**Database (PostgreSQL on Supabase):**
+  - Bounded `pgxpool` connection pool, double-entry `ledger_entries` with balanced `DEBIT`/`CREDIT` journals, derived `account_balances` SQL view, `pay_cycles` + `pay_cycle_allocations` snapshots, `salary_deposits`, `transfers`, `notifications`, and `audit_logs`.
 
 ## Local Setup & Run
 
@@ -47,13 +49,17 @@ npm run dev
 ```
 Open `http://localhost:5173`.
 
-### 4. Creating an Admin Account for Testing (`/admin/login`)
+### 4. Creating an Admin Account & Sandbox Test Values
 1. Register and verify a user normally in the app (e.g., `admin@paysplit.dev`).
 2. Promote that user to `admin` in the **Supabase SQL Editor**:
 ```sql
-UPDATE public.profiles SET role = 'admin' WHERE email = 'admin@paysplit.dev';
+UPDATE public.profiles SET role = 'admin', email_verified = TRUE WHERE email = 'admin@paysplit.dev';
 ```
-3. Sign in at `/admin/login` to inspect users, check eligibility, and trigger sandbox salary pay-ins.
+3. Sign in at `/admin/login` to inspect users, check eligibility, review Audit Logs, and trigger sandbox salary pay-ins.
+4. **Sandbox Test Values:**
+   - **Dojah Nigeria KYC Sandbox:** Test NIN `70123456789` or Test BVN `22222222222` + live selfie capture.
+   - **Paystack Beneficiary Resolution:** `Access Bank` (`044`) with account number `0000000000` (or any valid 10-digit Nigerian NUBAN).
+   - **Note on Paystack Starter Tier:** Bank list, account resolution, and transfer recipient creation run live in Test Mode. Paystack restricts `POST /transfer` to Registered Businesses even in Test Mode, which cleanly exercises PaySplit's live failure handling, automatic double-entry `REVERSAL` journal, and `Partially Completed` cycle state.
 
 ## Cloud Deployment (Free Tier)
 
@@ -71,13 +77,16 @@ UPDATE public.profiles SET role = 'admin' WHERE email = 'admin@paysplit.dev';
 5. (Optional) In **Paystack Dashboard → Settings → API Keys & Webhooks**, set your Test Webhook URL to `https://<your-render-service>.onrender.com/api/webhooks/paystack`.
 6. Vercel proxies `/api/*` and `/health` via `frontend/vercel.json` directly to the Render backend to avoid cross-origin issues and ISP routing drops.
 
-### Scheduled Reconciliation & Keep-Alive (`cron-job.org` Free Tier)
+### Scheduled Reconciliation, Statements & Keep-Alive (`cron-job.org` Free Tier)
 - **Keep-Alive:** `GET https://<your-render-service>.onrender.com/health` every 10 minutes to prevent free-tier cold starts.
-- **Reconciliation & Reminders:** `POST https://<your-render-service>.onrender.com/api/cron/reconcile-and-remind` daily with header `X-Cron-Secret: <CRON_SECRET>` to reconcile pending transfers and send upcoming salary reminders.
+- **Reconciliation, Reminders & Monthly Statements:** `POST https://<your-render-service>.onrender.com/api/cron/reconcile-and-remind` daily with header `X-Cron-Secret: <CRON_SECRET>` to reconcile pending transfers, send upcoming salary date reminders (in-app + email), and automatically email each opted-in user's official PDF Statement of Account on the 1st day of every new month.
 
 ## Troubleshooting: Accessing the Live Vercel URL on Restricted ISPs
 
-Some ISPs intermittently time out when DNS resolves `pay-split-two.vercel.app` to Vercel's newer Anycast IP ranges (`216.198.79.x` / `64.29.17.x`). If the live site shows `ERR_TIMED_OUT` in your browser, you can either use a VPN or pin `pay-split-two.vercel.app` to Vercel's standard Anycast IP (`76.76.21.21`):
+Some ISPs intermittently time out when DNS resolves `pay-split-two.vercel.app` to Vercel's newer Anycast IP ranges (`216.198.79.x` / `64.29.17.x`). If the live site shows `ERR_TIMED_OUT` in your browser, you can use a VPN, enable Private DNS on mobile, or pin `pay-split-two.vercel.app` to Vercel's standard Anycast IP (`76.76.21.21`):
+
+### Android Mobile
+Go to **Settings → Network & Internet → Private DNS → Private DNS provider hostname**, enter `dns.google`, and save.
 
 ### Linux / macOS
 ```bash
