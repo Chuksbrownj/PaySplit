@@ -8,12 +8,14 @@ import { apiRequest } from '../lib/api';
 import { finalizeMoneyInput, formatBps, formatDateTime, formatMoneyInput, formatNaira, koboToMoneyInput, nairaToKobo } from '../lib/format';
 import type { Beneficiary, SplitExecution, SplitRule, Wallet } from '../types/api';
 
-const PRIORITY_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
-
-// Pick the lowest unused priority slot from 1 to 10.
-function getNextAvailablePriority(allRules: SplitRule[], excludeRuleId?: string | null): number {
+// Pick the lowest unused positive priority number.
+function getNextAvailablePriority(allRules: SplitRule[], excludeRuleId?: string | null): string {
   const used = new Set(allRules.filter((r) => r.id !== excludeRuleId).map((r) => r.priority));
-  return PRIORITY_SLOTS.find((p) => !used.has(p)) ?? 1;
+  let p = 1;
+  while (used.has(p)) {
+    p += 1;
+  }
+  return String(p);
 }
 
 // Compute next expected monthly split date with month-end clamping (FR-08).
@@ -60,7 +62,7 @@ export function SplitRulesPage() {
     rule_type: 'fixed' as 'fixed' | 'percentage',
     amount_naira: '',
     percentage: '',
-    priority: 1,
+    priority: '1',
     status: 'active' as 'draft' | 'active' | 'paused',
   });
 
@@ -129,7 +131,7 @@ export function SplitRulesPage() {
       rule_type: rule.rule_type,
       amount_naira: koboToMoneyInput(rule.fixed_amount_kobo),
       percentage: rule.percentage_bps ? String(rule.percentage_bps / 100) : '',
-      priority: conflictExists ? getNextAvailablePriority(rules, rule.id) : rule.priority,
+      priority: conflictExists ? getNextAvailablePriority(rules, rule.id) : String(rule.priority),
       status: rule.status,
     });
     setModalOpen(true);
@@ -138,6 +140,16 @@ export function SplitRulesPage() {
   const handleReviewSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    const parsedPriority = Number(form.priority);
+    if (!form.priority.trim() || !Number.isInteger(parsedPriority) || parsedPriority < 1) {
+      setError('Priority must be a whole number of 1 or higher.');
+      return;
+    }
+    const takenBy = usedPriorities.get(parsedPriority);
+    if (takenBy) {
+      setError(`Priority ${parsedPriority} is already used by "${takenBy}". Enter a different number.`);
+      return;
+    }
     if (form.rule_type === 'fixed' && !nairaToKobo(form.amount_naira)) {
       setError('Enter a valid positive fixed amount.');
       return;
@@ -269,6 +281,12 @@ export function SplitRulesPage() {
       ? wallets.filter((w) => !w.linked_rule || w.id === form.destination_id)
       : beneficiaries.filter((b) => !b.linked_rule || b.id === form.destination_id);
 
+  const parsedPriorityInput = Number(form.priority);
+  const priorityTakenBy =
+    form.priority.trim() && Number.isInteger(parsedPriorityInput) && parsedPriorityInput >= 1
+      ? usedPriorities.get(parsedPriorityInput)
+      : undefined;
+
   if (modalOpen) {
     return (
       <AppLayout title={editingRuleId ? 'Reconfigure Split Rule' : 'Create Split Rule'}>
@@ -368,25 +386,27 @@ export function SplitRulesPage() {
                   </div>
                   <div>
                     <label htmlFor="sr-prio" className="mb-1 block text-xs font-medium">Priority (1 = Highest) *</label>
-                    <select
+                    <input
                       id="sr-prio"
+                      type="text"
+                      inputMode="numeric"
                       required
+                      placeholder="e.g. 1"
                       value={form.priority}
-                      onChange={(e) => setForm({ ...form, priority: Number(e.target.value) })}
-                      className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3 py-2.5 text-sm"
-                    >
-                      {PRIORITY_SLOTS.map((p) => {
-                        const takenBy = usedPriorities.get(p);
-                        return (
-                          <option key={p} value={p} disabled={Boolean(takenBy)}>
-                            {takenBy ? `Priority ${p} (Used by ${takenBy})` : `Priority ${p}`}
-                          </option>
-                        );
-                      })}
-                    </select>
-                    <p className="mt-1 text-[11px] text-[#727A90]">
-                      1 runs first, 10 runs last. Taken slots are locked.
-                    </p>
+                      onChange={(e) => setForm({ ...form, priority: e.target.value.replace(/\D/g, '') })}
+                      className={`w-full rounded-xl border px-3 py-2.5 text-sm ${
+                        priorityTakenBy ? 'border-[#C65948]' : 'border-[#D0D5DD]'
+                      }`}
+                    />
+                    {priorityTakenBy ? (
+                      <p className="mt-1 text-[11px] font-medium text-[#C65948]">
+                        Priority {parsedPriorityInput} is already used by {priorityTakenBy}. Enter a different number.
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-[11px] text-[#727A90]">
+                        Enter any unused number (1 runs first, higher numbers run later).
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -429,7 +449,7 @@ export function SplitRulesPage() {
 
                 <button
                   type="submit"
-                  disabled={!editingRuleId && availableDestinations.length === 0}
+                  disabled={(!editingRuleId && availableDestinations.length === 0) || Boolean(priorityTakenBy)}
                   className="w-full rounded-xl bg-[#33A7F5] py-2.5 text-sm font-semibold text-white disabled:opacity-50"
                 >
                   Review Rule
@@ -611,7 +631,7 @@ export function SplitRulesPage() {
         </div>
 
         <Card>
-          <h2 className="mb-4 text-base font-semibold text-[#171918]">Configured Split Rules (Priority 1 → 10)</h2>
+          <h2 className="mb-4 text-base font-semibold text-[#171918]">Configured Split Rules (By Priority)</h2>
           {filteredRules.length === 0 ? (
             <EmptyState
               title="No split rules created"

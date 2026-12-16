@@ -43,6 +43,9 @@ func Migrate(pool *pgxpool.Pool) error {
 		`ALTER TABLE public.split_rules
 			ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE`,
 
+		`ALTER TABLE public.split_rules DROP CONSTRAINT IF EXISTS split_rules_priority_check`,
+		`ALTER TABLE public.split_rules ADD CONSTRAINT split_rules_priority_check CHECK (priority >= 1)`,
+
 		`ALTER TABLE public.pay_cycles
 			ADD COLUMN IF NOT EXISTS provider_reference TEXT,
 			ADD COLUMN IF NOT EXISTS initiated_by_admin_id UUID REFERENCES public.profiles(id),

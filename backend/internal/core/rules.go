@@ -238,8 +238,8 @@ func (s *RuleService) UpdateRule(ctx context.Context, userID, ruleID string, nam
 
 	newPriority := current.Priority
 	if priority != nil {
-		if *priority < 1 || *priority > 10 {
-			return SplitRule{}, errors.New("priority must be between 1 and 10")
+		if *priority < 1 {
+			return SplitRule{}, errors.New("priority must be 1 or greater")
 		}
 		if err := s.checkPriorityAvailable(ctx, userID, ruleID, *priority); err != nil {
 			return SplitRule{}, err
@@ -314,8 +314,8 @@ func (s *RuleService) validateRuleInput(input RuleInput) error {
 	if strings.TrimSpace(input.DestinationID) == "" {
 		return errors.New("destination is required")
 	}
-	if input.Priority < 1 || input.Priority > 10 {
-		return errors.New("priority must be between 1 and 10")
+	if input.Priority < 1 {
+		return errors.New("priority must be 1 or greater")
 	}
 	switch input.RuleType {
 	case "fixed":
