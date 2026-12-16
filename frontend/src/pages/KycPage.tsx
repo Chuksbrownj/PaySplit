@@ -23,7 +23,8 @@ export function KycPage() {
   const initializedStep = useRef(false);
 
   const [idType, setIdType] = useState<'NIN' | 'BVN'>('NIN');
-  const [idNumber, setIdNumber] = useState('');
+  const [ninNumber, setNinNumber] = useState('');
+  const [bvnNumber, setBvnNumber] = useState('');
   const [selfieBase64, setSelfieBase64] = useState('');
   const [dob, setDob] = useState('');
   const [address, setAddress] = useState('');
@@ -144,11 +145,12 @@ export function KycPage() {
     setSuccess('');
     setSubmittingKyc(true);
     try {
+      const activeIdNumber = idType === 'NIN' ? ninNumber : bvnNumber;
       const res = await apiRequest<KycOverview>('/api/kyc/verify', {
         method: 'POST',
         body: JSON.stringify(
           countryCode === 'NG'
-            ? { id_type: idType, id_number: idNumber, selfie_base64: selfieBase64 }
+            ? { id_type: idType, id_number: activeIdNumber, selfie_base64: selfieBase64 }
             : { id_type: 'PASSPORT', date_of_birth: dob, address },
         ),
       });
@@ -287,7 +289,15 @@ export function KycPage() {
                 <select
                   id="kyc-country"
                   value={countryCode}
-                  onChange={(e) => setCountryCode(e.target.value)}
+                  onChange={(e) => {
+                    const nextCode = e.target.value;
+                    setCountryCode(nextCode);
+                    if (nextCode === user?.country_code) {
+                      setLocalPhone(extractLocalPhone(user.phone_number, getCountryByCode(nextCode).dialCode));
+                    } else {
+                      setLocalPhone('');
+                    }
+                  }}
                   className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3.5 py-2.5 text-sm focus:border-[#33A7F5] focus:outline-none"
                 >
                   {COUNTRIES.map((c) => (
@@ -412,18 +422,34 @@ export function KycPage() {
                   </div>
                 </div>
                 <div>
-                  <label htmlFor="kyc-idnum" className="mb-1 block text-xs font-medium text-[#171918]">
+                  <label htmlFor={idType === 'NIN' ? 'kyc-nin' : 'kyc-bvn'} className="mb-1 block text-xs font-medium text-[#171918]">
                     11-digit {idType} *
                   </label>
-                  <input
-                    id="kyc-idnum"
-                    required
-                    maxLength={11}
-                    placeholder={idType === 'NIN' ? '70123456789' : '22222222222'}
-                    value={idNumber}
-                    onChange={(e) => setIdNumber(e.target.value.replace(/\D/g, ''))}
-                    className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 font-mono text-sm focus:border-[#33A7F5] focus:outline-none"
-                  />
+                  {idType === 'NIN' ? (
+                    <input
+                      key="kyc-nin"
+                      id="kyc-nin"
+                      name="nin"
+                      required
+                      maxLength={11}
+                      placeholder="70123456789"
+                      value={ninNumber}
+                      onChange={(e) => setNinNumber(e.target.value.replace(/\D/g, ''))}
+                      className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 font-mono text-sm focus:border-[#33A7F5] focus:outline-none"
+                    />
+                  ) : (
+                    <input
+                      key="kyc-bvn"
+                      id="kyc-bvn"
+                      name="bvn"
+                      required
+                      maxLength={11}
+                      placeholder="22222222222"
+                      value={bvnNumber}
+                      onChange={(e) => setBvnNumber(e.target.value.replace(/\D/g, ''))}
+                      className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 font-mono text-sm focus:border-[#33A7F5] focus:outline-none"
+                    />
+                  )}
                   <p className="mt-1 text-[11px] text-[#727A90]">
                     For your privacy, only the last 4 digits are retained after verification.
                   </p>

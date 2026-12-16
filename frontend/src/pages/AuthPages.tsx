@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { apiRequest } from '../lib/api';
@@ -267,6 +267,13 @@ export function LoginPage({ adminMode = false }: { adminMode?: boolean }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  // Clear credentials when switching between customer and admin login.
+  useEffect(() => {
+    setEmail('');
+    setPassword('');
+    setError('');
+  }, [adminMode]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

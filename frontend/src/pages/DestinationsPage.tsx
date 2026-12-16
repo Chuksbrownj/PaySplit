@@ -375,6 +375,7 @@ export function DestinationsPage() {
             onBack={() => {
               setSelectedWallet(null);
               setEditingWallet(false);
+              setMoveAmount('');
               setConfirmMoveKobo(null);
             }}
           >

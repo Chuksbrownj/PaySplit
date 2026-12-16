@@ -365,9 +365,10 @@ export function SplitRulesPage() {
                 </div>
 
                 {form.rule_type === 'fixed' ? (
-                  <div>
+                  <div key="sr-fixed-field">
                     <label htmlFor="sr-amt" className="mb-1 block text-xs font-medium">Fixed Amount (₦) *</label>
                     <input
+                      key="sr-amt"
                       id="sr-amt"
                       required
                       placeholder="e.g. 100000"
@@ -377,9 +378,10 @@ export function SplitRulesPage() {
                     />
                   </div>
                 ) : (
-                  <div>
+                  <div key="sr-pct-field">
                     <label htmlFor="sr-pct" className="mb-1 block text-xs font-medium">Percentage of Original Salary (%) *</label>
                     <input
+                      key="sr-pct"
                       id="sr-pct"
                       type="number"
                       step="0.01"

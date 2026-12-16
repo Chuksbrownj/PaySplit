@@ -156,6 +156,7 @@ export function AdminUsersPage() {
   const openUserDetail = async (id: string) => {
     setError('');
     setPayInResult(null);
+    setPayInAmount('600000');
     try {
       const res = await apiRequest<AdminUserDetail>(`/api/admin/users/${id}`);
       setDetail(res);
