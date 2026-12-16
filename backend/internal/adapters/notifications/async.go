@@ -27,3 +27,16 @@ func (a *AsyncEmailAdapter) SendEmail(_ context.Context, to, subject, htmlBody s
 	}()
 	return nil
 }
+
+func (a *AsyncEmailAdapter) SendEmailWithAttachments(_ context.Context, to, subject, htmlBody string, attachments []ports.EmailAttachment) error {
+	if a.inner == nil {
+		return nil
+	}
+	copied := append([]ports.EmailAttachment(nil), attachments...)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		_ = a.inner.SendEmailWithAttachments(ctx, to, subject, htmlBody, copied)
+	}()
+	return nil
+}

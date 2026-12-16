@@ -546,12 +546,12 @@ func (s *LedgerService) HandlePaystackWebhook(ctx context.Context, rawBody []byt
 	return nil
 }
 
-func (s *LedgerService) ReconcilePendingAndNotifyUpcoming(ctx context.Context) (int, int, error) {
+func (s *LedgerService) ReconcilePendingAndNotifyUpcoming(ctx context.Context) (int, int, int, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, user_id FROM public.transfers WHERE status IN ('pending', 'retrying') LIMIT 50
 	`)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 	type pair struct{ id, userID string }
 	var pending []pair
@@ -571,7 +571,8 @@ func (s *LedgerService) ReconcilePendingAndNotifyUpcoming(ctx context.Context) (
 	}
 
 	// Notify users whose expected salary day is tomorrow without triggering any payout.
-	tomorrow := time.Now().UTC().AddDate(0, 0, 1)
+	nowUTC := time.Now().UTC()
+	tomorrow := nowUTC.AddDate(0, 0, 1)
 	lastDay := time.Date(tomorrow.Year(), tomorrow.Month()+1, 0, 0, 0, 0, 0, time.UTC).Day()
 	day := tomorrow.Day()
 
@@ -581,25 +582,92 @@ func (s *LedgerService) ReconcilePendingAndNotifyUpcoming(ctx context.Context) (
 		WHERE kyc_status = 'approved'
 		  AND (pay_day_of_month = $1 OR ($1 = $2 AND pay_day_of_month > $2))
 	`, day, lastDay)
-	if err != nil {
-		return reconciled, 0, nil
-	}
-	defer uRows.Close()
-
 	reminded := 0
-	for uRows.Next() {
-		var uid, email, firstName string
-		var payDay int
-		if err := uRows.Scan(&uid, &email, &firstName, &payDay); err == nil {
-			_, _ = s.pool.Exec(ctx, `
-				INSERT INTO public.notifications (user_id, title, message, type)
-				VALUES ($1, 'Upcoming expected salary', 'Your expected salary date is tomorrow. Active split rules will run automatically once funds arrive.', 'split')
-			`, uid)
-			reminded++
+	if err == nil {
+		for uRows.Next() {
+			var uid, email, firstName string
+			var payDay int
+			if err := uRows.Scan(&uid, &email, &firstName, &payDay); err == nil {
+				_, _ = s.pool.Exec(ctx, `
+					INSERT INTO public.notifications (user_id, title, message, type)
+					VALUES ($1, 'Upcoming expected salary', 'Your expected salary date is tomorrow. Active split rules will run automatically once funds arrive.', 'split')
+				`, uid)
+				reminded++
+			}
+		}
+		uRows.Close()
+	}
+
+	statementsSent, _ := s.SendMonthlyStatements(ctx, nowUTC)
+	return reconciled, reminded, statementsSent, nil
+}
+
+// Email previous month's PDF Statement of Account on the 1st of each month.
+func (s *LedgerService) SendMonthlyStatements(ctx context.Context, now time.Time) (int, error) {
+	utcNow := now.UTC()
+	if utcNow.Day() != 1 {
+		return 0, nil
+	}
+
+	prevStart := time.Date(utcNow.Year(), utcNow.Month()-1, 1, 0, 0, 0, 0, time.UTC)
+	prevEnd := time.Date(utcNow.Year(), utcNow.Month(), 1, 0, 0, 0, 0, time.UTC).Add(-time.Nanosecond)
+	monthKey := prevStart.Format("2006-01")
+	monthLabel := prevStart.Format("January 2006")
+
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, email, first_name
+		FROM public.profiles
+		WHERE role = 'user'
+		  AND email_verified = TRUE
+		  AND COALESCE((notification_preferences->>'email_monthly_summary')::BOOLEAN, TRUE) = TRUE
+		  AND COALESCE(last_statement_month, '') <> $1
+	`, monthKey)
+	if err != nil {
+		return 0, err
+	}
+	type targetUser struct{ id, email, firstName string }
+	var recipients []targetUser
+	for rows.Next() {
+		var u targetUser
+		if err := rows.Scan(&u.id, &u.email, &u.firstName); err == nil {
+			recipients = append(recipients, u)
 		}
 	}
+	rows.Close()
 
-	return reconciled, reminded, nil
+	sent := 0
+	for _, u := range recipients {
+		pdfBytes, _, err := s.GenerateStatementPDF(ctx, u.id, &prevStart, &prevEnd)
+		if err != nil {
+			continue
+		}
+		filename := fmt.Sprintf("paysplit-statement-%s.pdf", monthKey)
+		subject := fmt.Sprintf("Your PaySplit Statement of Account — %s", monthLabel)
+		body := fmt.Sprintf(
+			`<div style="font-family:Inter,Arial,sans-serif;color:#171918;line-height:1.6">`+
+				`<h2 style="margin:0 0 8px">Hi %s,</h2>`+
+				`<p>Your official PaySplit <strong>Statement of Account for %s</strong> is attached as a PDF.</p>`+
+				`<p style="color:#555653;font-size:13px">You can also download CSV or PDF statements for any custom date range anytime under <strong>Transactions &amp; Statements</strong>.</p>`+
+				`</div>`,
+			u.firstName, monthLabel,
+		)
+		if s.emails != nil {
+			_ = s.emails.SendEmailWithAttachments(ctx, u.email, subject, body, []ports.EmailAttachment{
+				{Filename: filename, Content: pdfBytes, ContentType: "application/pdf"},
+			})
+		}
+		_, _ = s.pool.Exec(ctx, `UPDATE public.profiles SET last_statement_month = $1 WHERE id = $2`, monthKey, u.id)
+		_, _ = s.pool.Exec(ctx, `
+			INSERT INTO public.notifications (user_id, title, message, type)
+			VALUES ($1, $2, $3, 'split')
+		`, u.id, "Monthly statement sent", fmt.Sprintf("Your %s Statement of Account PDF has been emailed to %s.", monthLabel, u.email))
+		_, _ = s.pool.Exec(ctx, `
+			INSERT INTO public.audit_logs (user_id, action, entity_type, entity_id, metadata)
+			VALUES ($1, 'MONTHLY_STATEMENT_SENT', 'profile', $1, $2)
+		`, u.id, fmt.Sprintf(`{"month":%q}`, monthKey))
+		sent++
+	}
+	return sent, nil
 }
 
 func (s *LedgerService) executeSplitTx(

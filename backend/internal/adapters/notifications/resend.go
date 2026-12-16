@@ -3,11 +3,14 @@ package notifications
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"log"
 	"net/http"
 	"time"
+
+	"paysplit-backend/internal/ports"
 )
 
 // ResendEmailAdapter sends transactional emails via Resend with safe fallback logging.
@@ -26,17 +29,32 @@ func NewResendEmailAdapter(apiKey, fromEmail string) *ResendEmailAdapter {
 }
 
 func (a *ResendEmailAdapter) SendEmail(ctx context.Context, to, subject, htmlBody string) error {
+	return a.SendEmailWithAttachments(ctx, to, subject, htmlBody, nil)
+}
+
+func (a *ResendEmailAdapter) SendEmailWithAttachments(ctx context.Context, to, subject, htmlBody string, attachments []ports.EmailAttachment) error {
 	if a.apiKey == "" {
-		log.Printf("[EMAIL FALLBACK] To=%s Subject=%q", to, subject)
+		log.Printf("[EMAIL FALLBACK] To=%s Subject=%q Attachments=%d", to, subject, len(attachments))
 		return nil
 	}
 
-	payload, _ := json.Marshal(map[string]any{
+	bodyMap := map[string]any{
 		"from":    a.fromEmail,
 		"to":      []string{to},
 		"subject": subject,
 		"html":    htmlBody,
-	})
+	}
+	if len(attachments) > 0 {
+		items := make([]map[string]string, 0, len(attachments))
+		for _, att := range attachments {
+			items = append(items, map[string]string{
+				"filename": att.Filename,
+				"content":  base64.StdEncoding.EncodeToString(att.Content),
+			})
+		}
+		bodyMap["attachments"] = items
+	}
+	payload, _ := json.Marshal(bodyMap)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.resend.com/emails", bytes.NewReader(payload))
 	if err != nil {

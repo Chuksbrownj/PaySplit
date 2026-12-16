@@ -3,12 +3,15 @@ package notifications
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"log"
 	"net/http"
 	"net/mail"
 	"time"
+
+	"paysplit-backend/internal/ports"
 )
 
 // BrevoEmailAdapter sends transactional emails via Brevo v3 SMTP API.
@@ -37,12 +40,16 @@ func NewBrevoEmailAdapter(apiKey, fromHeader string) *BrevoEmailAdapter {
 }
 
 func (a *BrevoEmailAdapter) SendEmail(ctx context.Context, to, subject, htmlBody string) error {
+	return a.SendEmailWithAttachments(ctx, to, subject, htmlBody, nil)
+}
+
+func (a *BrevoEmailAdapter) SendEmailWithAttachments(ctx context.Context, to, subject, htmlBody string, attachments []ports.EmailAttachment) error {
 	if a.apiKey == "" || a.fromEmail == "" {
-		log.Printf("[EMAIL FALLBACK] To=%s Subject=%q", to, subject)
+		log.Printf("[EMAIL FALLBACK] To=%s Subject=%q Attachments=%d", to, subject, len(attachments))
 		return nil
 	}
 
-	payload, _ := json.Marshal(map[string]any{
+	bodyMap := map[string]any{
 		"sender": map[string]string{
 			"name":  a.fromName,
 			"email": a.fromEmail,
@@ -52,7 +59,18 @@ func (a *BrevoEmailAdapter) SendEmail(ctx context.Context, to, subject, htmlBody
 		},
 		"subject":     subject,
 		"htmlContent": htmlBody,
-	})
+	}
+	if len(attachments) > 0 {
+		items := make([]map[string]string, 0, len(attachments))
+		for _, att := range attachments {
+			items = append(items, map[string]string{
+				"name":    att.Filename,
+				"content": base64.StdEncoding.EncodeToString(att.Content),
+			})
+		}
+		bodyMap["attachment"] = items
+	}
+	payload, _ := json.Marshal(bodyMap)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.brevo.com/v3/smtp/email", bytes.NewReader(payload))
 	if err != nil {

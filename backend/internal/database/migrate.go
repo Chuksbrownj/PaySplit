@@ -21,6 +21,7 @@ func Migrate(pool *pgxpool.Pool) error {
 			ADD COLUMN IF NOT EXISTS reset_code TEXT,
 			ADD COLUMN IF NOT EXISTS reset_expires_at TIMESTAMPTZ,
 			ADD COLUMN IF NOT EXISTS notification_preferences JSONB NOT NULL DEFAULT '{"email_salary_received":true,"email_split_receipt":true,"email_transfer_failed":true,"email_monthly_summary":true}'::JSONB,
+			ADD COLUMN IF NOT EXISTS last_statement_month TEXT,
 			ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
 
 		`ALTER TABLE public.profiles DROP CONSTRAINT IF EXISTS profiles_kyc_status_check`,

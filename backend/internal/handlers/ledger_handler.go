@@ -350,12 +350,16 @@ func (h *LedgerHandler) CronReconcile(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusUnauthorized, "Invalid cron secret")
 		return
 	}
-	reconciled, reminded, err := h.ledger.ReconcilePendingAndNotifyUpcoming(r.Context())
+	reconciled, reminded, statementsSent, err := h.ledger.ReconcilePendingAndNotifyUpcoming(r.Context())
 	if err != nil {
 		WriteError(w, http.StatusInternalServerError, "Cron job failed")
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]int{"reconciled": reconciled, "reminded": reminded})
+	WriteJSON(w, http.StatusOK, map[string]int{
+		"reconciled":      reconciled,
+		"reminded":        reminded,
+		"statements_sent": statementsSent,
+	})
 }
 
 func parseDateRange(r *http.Request) (*time.Time, *time.Time) {
