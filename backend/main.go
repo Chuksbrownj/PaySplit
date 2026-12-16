@@ -181,7 +181,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              "0.0.0.0:" + cfg.Port,
-		Handler:           handlers.RecoverMiddleware(handlers.CORSMiddleware(cfg.FrontendURL, mux)),
+		Handler:           handlers.RecoverMiddleware(handlers.CORSMiddleware(cfg.FrontendURL, handlers.GzipMiddleware(mux))),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       20 * time.Second,
 		WriteTimeout:      30 * time.Second,

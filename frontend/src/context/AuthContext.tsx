@@ -1,6 +1,27 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { apiRequest, TOKEN_KEY } from '../lib/api';
+import { ApiError, apiRequest, TOKEN_KEY } from '../lib/api';
 import type { UserProfile } from '../types/api';
+
+const USER_CACHE_KEY = 'paysplit_user_cache';
+
+function readCachedUser(): UserProfile | null {
+  try {
+    if (!localStorage.getItem(TOKEN_KEY)) return null;
+    const raw = sessionStorage.getItem(USER_CACHE_KEY);
+    return raw ? (JSON.parse(raw) as UserProfile) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedUser(u: UserProfile | null): void {
+  try {
+    if (u) sessionStorage.setItem(USER_CACHE_KEY, JSON.stringify(u));
+    else sessionStorage.removeItem(USER_CACHE_KEY);
+  } catch {
+    // Ignore storage quota or private-mode errors.
+  }
+}
 
 interface AuthContextValue {
   user: UserProfile | null;
@@ -15,11 +36,14 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
-  const [user, setUser] = useState<UserProfile | null>(null);
-  const [loading, setLoading] = useState<boolean>(Boolean(localStorage.getItem(TOKEN_KEY)));
+  const [user, setUser] = useState<UserProfile | null>(() => readCachedUser());
+  const [loading, setLoading] = useState<boolean>(
+    () => Boolean(localStorage.getItem(TOKEN_KEY)) && !readCachedUser(),
+  );
 
   const logout = useCallback(() => {
     localStorage.removeItem(TOKEN_KEY);
+    writeCachedUser(null);
     setToken(null);
     setUser(null);
   }, []);
@@ -33,9 +57,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const res = await apiRequest<{ user: UserProfile }>('/api/auth/me');
       setUser(res.user);
+      writeCachedUser(res.user);
       return res.user;
-    } catch {
-      logout();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        logout();
+      }
       return null;
     } finally {
       setLoading(false);
@@ -48,6 +75,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const setSession = useCallback((newToken: string, newUser: UserProfile) => {
     localStorage.setItem(TOKEN_KEY, newToken);
+    writeCachedUser(newUser);
     setToken(newToken);
     setUser(newUser);
     setLoading(false);

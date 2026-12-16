@@ -1,16 +1,21 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ErrorBoundary, LoadingState } from './components/UI';
 import { LandingPage } from './pages/LandingPage';
 import { ForgotPasswordPage, LoginPage, RegisterPage, VerifyEmailPage } from './pages/AuthPages';
-import { KycPage } from './pages/KycPage';
-import { DashboardPage } from './pages/DashboardPage';
-import { DestinationsPage } from './pages/DestinationsPage';
-import { SplitRulesPage } from './pages/SplitRulesPage';
-import { TransactionsPage } from './pages/TransactionsPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { AdminOverviewPage, AdminSettingsPage, AdminTransactionsPage, AdminUsersPage } from './pages/AdminPages';
+
+// Lazy-load authenticated and admin routes to keep initial bundle small.
+const KycPage = lazy(() => import('./pages/KycPage').then((m) => ({ default: m.KycPage })));
+const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })));
+const DestinationsPage = lazy(() => import('./pages/DestinationsPage').then((m) => ({ default: m.DestinationsPage })));
+const SplitRulesPage = lazy(() => import('./pages/SplitRulesPage').then((m) => ({ default: m.SplitRulesPage })));
+const TransactionsPage = lazy(() => import('./pages/TransactionsPage').then((m) => ({ default: m.TransactionsPage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const AdminOverviewPage = lazy(() => import('./pages/AdminPages').then((m) => ({ default: m.AdminOverviewPage })));
+const AdminUsersPage = lazy(() => import('./pages/AdminPages').then((m) => ({ default: m.AdminUsersPage })));
+const AdminTransactionsPage = lazy(() => import('./pages/AdminPages').then((m) => ({ default: m.AdminTransactionsPage })));
+const AdminSettingsPage = lazy(() => import('./pages/AdminPages').then((m) => ({ default: m.AdminSettingsPage })));
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -33,7 +38,8 @@ export function App() {
     <ErrorBoundary>
       <AuthProvider>
         <BrowserRouter>
-          <Routes>
+          <Suspense fallback={<LoadingState message="Loading..." />}>
+            <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/verify-email" element={<VerifyEmailPage />} />
@@ -54,7 +60,8 @@ export function App() {
           <Route path="/admin/settings" element={<AdminRoute><AdminSettingsPage /></AdminRoute>} />
 
           <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+            </Routes>
+          </Suspense>
         </BrowserRouter>
       </AuthProvider>
     </ErrorBoundary>
