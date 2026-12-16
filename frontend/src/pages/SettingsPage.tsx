@@ -177,7 +177,9 @@ export function SettingsPage() {
 
         <div className="grid gap-6 lg:grid-cols-2">
           <Card>
-            <h2 className="mb-4 text-base font-semibold text-[#171918]">Profile & Salary Schedule</h2>
+            <h2 className="mb-4 text-base font-semibold text-[#171918]">
+              {user?.role === 'admin' ? 'Admin Profile' : 'Profile & Salary Schedule'}
+            </h2>
             <form onSubmit={handleSaveProfile} className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
