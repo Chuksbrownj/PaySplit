@@ -1,12 +1,33 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Eye, Pause, Play, Plus, RefreshCw, RotateCcw, Sliders, Trash2 } from 'lucide-react';
+import { Calendar, Eye, Pause, Play, Plus, RefreshCw, RotateCcw, Sliders, Trash2 } from 'lucide-react';
 import { AppLayout } from '../components/Layout';
 import { AlertBanner, Card, EmptyState, LoadingState, StatusBadge, SubPageView } from '../components/UI';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../lib/api';
 import { formatBps, formatDateTime, formatNaira, nairaToKobo } from '../lib/format';
 import type { Beneficiary, SplitExecution, SplitRule, Wallet } from '../types/api';
+
+// Compute next expected monthly split date with month-end clamping (FR-08).
+function getNextExpectedSplitDate(payDay: number): string {
+  const day = Math.min(Math.max(payDay || 25, 1), 31);
+  const now = new Date();
+  let year = now.getFullYear();
+  let month = now.getMonth();
+  const lastDayCurrent = new Date(year, month + 1, 0).getDate();
+  const clampedCurrent = Math.min(day, lastDayCurrent);
+  let target = new Date(year, month, clampedCurrent);
+  if (target < new Date(year, month, now.getDate())) {
+    month += 1;
+    if (month > 11) {
+      month = 0;
+      year += 1;
+    }
+    const lastDayNext = new Date(year, month + 1, 0).getDate();
+    target = new Date(year, month, Math.min(day, lastDayNext));
+  }
+  return target.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
 
 export function SplitRulesPage() {
   const { user } = useAuth();
@@ -496,6 +517,20 @@ export function SplitRulesPage() {
       <div className="space-y-6">
         {error && <AlertBanner variant="error" message={error} />}
         {success && <AlertBanner variant="success" message={success} />}
+
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#BAE2FD] bg-[#EAF6FF] px-4 py-3 text-xs text-[#17415D]">
+          <span className="inline-flex items-center gap-2 font-semibold">
+            <Calendar className="h-4 w-4 text-[#33A7F5]" />
+            Next Expected Split Date: {getNextExpectedSplitDate(user?.pay_day_of_month || 25)}
+          </span>
+          <span className="text-[11px]">
+            Estimate only · runs automatically once salary arrives (editable in{' '}
+            <Link to="/settings" className="font-semibold underline">
+              Settings
+            </Link>
+            )
+          </span>
+        </div>
 
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-2">

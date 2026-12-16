@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowRightLeft, Building2, Plus, Trash2, Users, Wallet as WalletIcon } from 'lucide-react';
+import { ArrowRightLeft, Building2, Pencil, Plus, Trash2, Users, Wallet as WalletIcon } from 'lucide-react';
 import { AppLayout } from '../components/Layout';
 import { AlertBanner, Card, EmptyState, LoadingState, StatusBadge, SubPageView } from '../components/UI';
 import { apiRequest } from '../lib/api';
@@ -26,7 +26,11 @@ export function DestinationsPage() {
   const [walletModalOpen, setWalletModalOpen] = useState(false);
   const [wForm, setWForm] = useState({ name: '', category: 'Savings', target: '', description: '' });
   const [selectedWallet, setSelectedWallet] = useState<Wallet | null>(null);
+  const [editingWallet, setEditingWallet] = useState(false);
+  const [editWForm, setEditWForm] = useState({ name: '', category: 'Savings', target: '', description: '' });
   const [moveAmount, setMoveAmount] = useState('');
+  const [confirmMoveKobo, setConfirmMoveKobo] = useState<number | null>(null);
+  const [movingFunds, setMovingFunds] = useState(false);
 
   const [benModalOpen, setBenModalOpen] = useState(false);
   const [bForm, setBForm] = useState({
@@ -98,7 +102,50 @@ export function DestinationsPage() {
     }
   };
 
-  const handleMoveToSalary = async (e: React.FormEvent) => {
+  const openEditWallet = (w: Wallet) => {
+    setEditWForm({
+      name: w.name,
+      category: w.category,
+      target: w.target_amount_kobo ? String(w.target_amount_kobo / 100) : '',
+      description: w.description || '',
+    });
+    setEditingWallet(true);
+  };
+
+  const handleUpdateWallet = async (e: React.FormEvent, clearTarget = false) => {
+    e.preventDefault();
+    if (!selectedWallet) return;
+    setError('');
+    setSuccess('');
+    let targetKobo: number | null = null;
+    if (!clearTarget && editWForm.target.trim()) {
+      targetKobo = nairaToKobo(editWForm.target);
+      if (!targetKobo) {
+        setError('Target amount must be a positive number.');
+        return;
+      }
+    }
+    try {
+      const res = await apiRequest<{ wallet: Wallet }>(`/api/wallets/${selectedWallet.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          name: editWForm.name,
+          category: editWForm.category,
+          target_amount_kobo: targetKobo,
+          clear_target: clearTarget || !editWForm.target.trim(),
+          description: editWForm.description || null,
+        }),
+      });
+      setSelectedWallet(res.wallet);
+      setEditingWallet(false);
+      await loadAll();
+      setSuccess('Wallet updated.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update wallet');
+    }
+  };
+
+  const handleRequestMove = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedWallet) return;
     const kobo = nairaToKobo(moveAmount);
@@ -106,20 +153,34 @@ export function DestinationsPage() {
       setError('Enter a valid positive amount.');
       return;
     }
+    if (kobo > selectedWallet.balance_kobo) {
+      setError('Amount exceeds available wallet balance.');
+      return;
+    }
     setError('');
+    setConfirmMoveKobo(kobo);
+  };
+
+  const handleConfirmMove = async () => {
+    if (!selectedWallet || !confirmMoveKobo) return;
+    setError('');
+    setMovingFunds(true);
     try {
       await apiRequest(`/api/wallets/${selectedWallet.id}/move-to-salary`, {
         method: 'POST',
         headers: { 'Idempotency-Key': crypto.randomUUID() },
-        body: JSON.stringify({ amount_kobo: kobo }),
+        body: JSON.stringify({ amount_kobo: confirmMoveKobo }),
       });
       setMoveAmount('');
+      setConfirmMoveKobo(null);
       const detail = await apiRequest<{ wallet: Wallet }>(`/api/wallets/${selectedWallet.id}`);
       setSelectedWallet(detail.wallet);
       await loadAll();
       setSuccess('Funds moved back to your salary account.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Transfer to salary account failed');
+    } finally {
+      setMovingFunds(false);
     }
   };
 
@@ -311,7 +372,11 @@ export function DestinationsPage() {
           <SubPageView
             title={`${selectedWallet.name} · ${selectedWallet.category}`}
             backLabel="Back to Wallets"
-            onBack={() => setSelectedWallet(null)}
+            onBack={() => {
+              setSelectedWallet(null);
+              setEditingWallet(false);
+              setConfirmMoveKobo(null);
+            }}
           >
             <div className="space-y-4">
               <div className="rounded-xl bg-[#FAF9F6] p-4 text-sm">
@@ -378,24 +443,125 @@ export function DestinationsPage() {
                 )}
               </div>
 
+              <div className="rounded-xl border border-[#E4E4E4] p-4 text-sm">
+                <div className="flex items-center justify-between">
+                  <p className="font-semibold text-[#171918]">Wallet Details & Target</p>
+                  <button
+                    type="button"
+                    onClick={() => (editingWallet ? setEditingWallet(false) : openEditWallet(selectedWallet))}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#E4E4E4] px-2.5 py-1 text-xs font-semibold text-[#555653] hover:bg-[#FAF9F6]"
+                  >
+                    <Pencil className="h-3 w-3" /> {editingWallet ? 'Cancel' : 'Edit'}
+                  </button>
+                </div>
+                {editingWallet ? (
+                  <form onSubmit={(e) => void handleUpdateWallet(e)} className="mt-3 space-y-3">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label htmlFor="ew-name" className="mb-1 block text-xs font-medium">Wallet Name *</label>
+                        <input
+                          id="ew-name"
+                          required
+                          value={editWForm.name}
+                          onChange={(e) => setEditWForm({ ...editWForm, name: e.target.value })}
+                          className="w-full rounded-xl border border-[#D0D5DD] px-3 py-2 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="ew-cat" className="mb-1 block text-xs font-medium">Category *</label>
+                        <select
+                          id="ew-cat"
+                          value={editWForm.category}
+                          onChange={(e) => setEditWForm({ ...editWForm, category: e.target.value })}
+                          className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3 py-2 text-sm"
+                        >
+                          {WALLET_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                        </select>
+                      </div>
+                    </div>
+                    <div>
+                      <label htmlFor="ew-target" className="mb-1 block text-xs font-medium">Target Amount (₦, leave blank to remove)</label>
+                      <input
+                        id="ew-target"
+                        placeholder="e.g. 500000"
+                        value={editWForm.target}
+                        onChange={(e) => setEditWForm({ ...editWForm, target: e.target.value })}
+                        className="w-full rounded-xl border border-[#D0D5DD] px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="submit" className="rounded-xl bg-[#33A7F5] px-4 py-2 text-xs font-semibold text-white">
+                        Save Changes
+                      </button>
+                      {selectedWallet.target_amount_kobo && (
+                        <button
+                          type="button"
+                          onClick={(e) => void handleUpdateWallet(e, true)}
+                          className="rounded-xl border border-[#D0D5DD] px-3.5 py-2 text-xs font-semibold text-[#555653]"
+                        >
+                          Remove Target
+                        </button>
+                      )}
+                    </div>
+                  </form>
+                ) : (
+                  <p className="mt-1.5 text-xs text-[#727A90]">
+                    {selectedWallet.target_amount_kobo
+                      ? `Target: ${formatNaira(selectedWallet.target_amount_kobo)} (informational only — funds are never locked)`
+                      : 'No savings target set.'}
+                  </p>
+                )}
+              </div>
+
               {selectedWallet.balance_kobo > 0 && (
-                <form onSubmit={handleMoveToSalary} className="space-y-2 rounded-xl border border-[#E4E4E4] p-4">
-                  <label htmlFor="move-amt" className="flex items-center gap-1.5 text-xs font-semibold text-[#171918]">
-                    <ArrowRightLeft className="h-3.5 w-3.5 text-[#33A7F5]" /> Move to Salary Account (₦)
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      id="move-amt"
-                      placeholder="Amount in Naira"
-                      value={moveAmount}
-                      onChange={(e) => setMoveAmount(e.target.value)}
-                      className="flex-1 rounded-xl border border-[#D0D5DD] px-3 py-2 text-sm"
-                    />
-                    <button type="submit" className="rounded-xl bg-[#171918] px-4 py-2 text-xs font-semibold text-white">
-                      Move Funds
-                    </button>
-                  </div>
-                </form>
+                <div className="rounded-xl border border-[#E4E4E4] p-4">
+                  {confirmMoveKobo ? (
+                    <div className="space-y-3 text-xs">
+                      <p className="text-sm font-semibold text-[#171918]">Confirm Move to Salary Account</p>
+                      <div className="space-y-1.5 rounded-xl bg-[#FAF9F6] p-3">
+                        <div className="flex justify-between"><span className="text-[#727A90]">Source Wallet</span><strong>{selectedWallet.name}</strong></div>
+                        <div className="flex justify-between"><span className="text-[#727A90]">Destination</span><strong>Dedicated Salary Account</strong></div>
+                        <div className="flex justify-between"><span className="text-[#727A90]">Amount</span><strong>{formatNaira(confirmMoveKobo)}</strong></div>
+                        <div className="flex justify-between"><span className="text-[#727A90]">Fee</span><strong>₦0.00</strong></div>
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmMoveKobo(null)}
+                          className="rounded-xl border border-[#D0D5DD] px-4 py-2 font-semibold"
+                        >
+                          Back
+                        </button>
+                        <button
+                          type="button"
+                          disabled={movingFunds}
+                          onClick={() => void handleConfirmMove()}
+                          className="flex-1 rounded-xl bg-[#33A7F5] py-2 font-semibold text-white disabled:opacity-60"
+                        >
+                          {movingFunds ? 'Moving...' : 'Confirm Move'}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <form onSubmit={handleRequestMove} className="space-y-2">
+                      <label htmlFor="move-amt" className="flex items-center gap-1.5 text-xs font-semibold text-[#171918]">
+                        <ArrowRightLeft className="h-3.5 w-3.5 text-[#33A7F5]" /> Move to Salary Account (₦)
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          id="move-amt"
+                          placeholder="Amount in Naira"
+                          value={moveAmount}
+                          onChange={(e) => setMoveAmount(e.target.value)}
+                          className="flex-1 rounded-xl border border-[#D0D5DD] px-3 py-2 text-sm"
+                        />
+                        <button type="submit" className="rounded-xl bg-[#171918] px-4 py-2 text-xs font-semibold text-white">
+                          Review Move
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
               )}
 
               <button
