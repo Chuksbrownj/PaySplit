@@ -1,10 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Eye, EyeOff } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import type { UserProfile } from '../types/api';
-import { AlertBanner } from '../components/UI';
+import { AlertBanner, PasswordInput } from '../components/UI';
 import { PaySplitLogo } from '../components/Layout';
 
 function AuthShell({
@@ -39,7 +38,6 @@ export function RegisterPage() {
     password: '',
     confirm_password: '',
   });
-  const [showPwd, setShowPwd] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -111,25 +109,13 @@ export function RegisterPage() {
           <label htmlFor="reg-pass" className="mb-1 block text-xs font-medium text-[#171918]">
             Password *
           </label>
-          <div className="relative">
-            <input
-              id="reg-pass"
-              type={showPwd ? 'text' : 'password'}
-              required
-              minLength={8}
-              value={form.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-              className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 pr-10 text-sm focus:border-[#33A7F5] focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPwd((v) => !v)}
-              aria-label={showPwd ? 'Hide password' : 'Show password'}
-              className="absolute right-3 top-2.5 text-[#727A90]"
-            >
-              {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
-          </div>
+          <PasswordInput
+            id="reg-pass"
+            required
+            minLength={8}
+            value={form.password}
+            onChange={(e) => setForm({ ...form, password: e.target.value })}
+          />
           <p className="mt-1 text-[11px] text-[#727A90]">
             Must be at least 8 characters with uppercase, lowercase, and a number.
           </p>
@@ -138,13 +124,11 @@ export function RegisterPage() {
           <label htmlFor="reg-confirm" className="mb-1 block text-xs font-medium text-[#171918]">
             Confirm password *
           </label>
-          <input
+          <PasswordInput
             id="reg-confirm"
-            type={showPwd ? 'text' : 'password'}
             required
             value={form.confirm_password}
             onChange={(e) => setForm({ ...form, confirm_password: e.target.value })}
-            className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm focus:border-[#33A7F5] focus:outline-none"
           />
         </div>
         <button
@@ -322,13 +306,11 @@ export function LoginPage({ adminMode = false }: { adminMode?: boolean }) {
           <label htmlFor="login-password" className="mb-1 block text-xs font-medium text-[#171918]">
             Password
           </label>
-          <input
+          <PasswordInput
             id="login-password"
-            type="password"
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm focus:border-[#33A7F5] focus:outline-none"
           />
         </div>
         <div className="flex items-center justify-between text-xs">
@@ -463,26 +445,22 @@ export function ForgotPasswordPage() {
             <label htmlFor="rp-pass" className="mb-1 block text-xs font-medium text-[#171918]">
               New password
             </label>
-            <input
+            <PasswordInput
               id="rp-pass"
-              type="password"
               required
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm focus:border-[#33A7F5] focus:outline-none"
             />
           </div>
           <div>
             <label htmlFor="rp-confirm" className="mb-1 block text-xs font-medium text-[#171918]">
               Confirm new password
             </label>
-            <input
+            <PasswordInput
               id="rp-confirm"
-              type="password"
               required
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 text-sm focus:border-[#33A7F5] focus:outline-none"
             />
           </div>
           <button

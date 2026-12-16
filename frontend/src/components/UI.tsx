@@ -1,5 +1,30 @@
 import React from 'react';
-import { AlertCircle, ArrowLeft, CheckCircle2, Clock, Inbox, Loader2, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle2, Clock, Eye, EyeOff, Inbox, Loader2, X } from 'lucide-react';
+
+// Password input with an independent visibility toggle button.
+export function PasswordInput({
+  className = '',
+  ...props
+}: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type'>) {
+  const [visible, setVisible] = React.useState(false);
+  return (
+    <div className="relative">
+      <input
+        {...props}
+        type={visible ? 'text' : 'password'}
+        className={`w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2.5 pr-10 text-sm focus:border-[#33A7F5] focus:outline-none ${className}`}
+      />
+      <button
+        type="button"
+        onClick={() => setVisible((v) => !v)}
+        aria-label={visible ? 'Hide password' : 'Show password'}
+        className="absolute inset-y-0 right-0 flex items-center px-3 text-[#727A90] hover:text-[#171918]"
+      >
+        {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+      </button>
+    </div>
+  );
+}
 
 export function StatusBadge({ status }: { status: string }) {
   const s = status.toLowerCase();

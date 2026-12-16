@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Copy, LogOut, Moon, Sun } from 'lucide-react';
 import { AppLayout } from '../components/Layout';
-import { AlertBanner, Card, StatusBadge } from '../components/UI';
+import { AlertBanner, Card, PasswordInput, StatusBadge } from '../components/UI';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../lib/api';
 import { applyTheme, getStoredTheme, type ThemeMode } from '../lib/theme';
@@ -237,35 +237,32 @@ export function SettingsPage() {
             <form onSubmit={handlePasswordChange} className="space-y-3">
               <div>
                 <label htmlFor="pw-curr" className="mb-1 block text-xs font-medium">Current Password</label>
-                <input
+                <PasswordInput
                   id="pw-curr"
-                  type="password"
                   required
                   value={pwd.current_password}
                   onChange={(e) => setPwd({ ...pwd, current_password: e.target.value })}
-                  className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2 text-sm"
+                  className="py-2"
                 />
               </div>
               <div>
                 <label htmlFor="pw-new" className="mb-1 block text-xs font-medium">New Password</label>
-                <input
+                <PasswordInput
                   id="pw-new"
-                  type="password"
                   required
                   value={pwd.new_password}
                   onChange={(e) => setPwd({ ...pwd, new_password: e.target.value })}
-                  className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2 text-sm"
+                  className="py-2"
                 />
               </div>
               <div>
                 <label htmlFor="pw-conf" className="mb-1 block text-xs font-medium">Confirm New Password</label>
-                <input
+                <PasswordInput
                   id="pw-conf"
-                  type="password"
                   required
                   value={pwd.confirm_password}
                   onChange={(e) => setPwd({ ...pwd, confirm_password: e.target.value })}
-                  className="w-full rounded-xl border border-[#D0D5DD] px-3.5 py-2 text-sm"
+                  className="py-2"
                 />
               </div>
               <button type="submit" className="rounded-xl bg-[#171918] px-5 py-2.5 text-sm font-semibold text-white">
