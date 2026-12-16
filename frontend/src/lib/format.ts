@@ -82,3 +82,13 @@ export function formatCategoryLabel(raw: string): string {
     .toLowerCase()
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
+
+// Identify inflows to the user's primary salary account vs outflows.
+export function isCreditTransaction(category: string): boolean {
+  return category === 'SALARY_PAYIN' || category === 'REVERSAL' || category === 'WALLET_TO_SALARY';
+}
+
+export function formatSignedNaira(kobo: number | undefined | null, category: string): string {
+  const prefix = isCreditTransaction(category) ? '+' : '-';
+  return `${prefix}${formatNaira(Math.abs(kobo ?? 0))}`;
+}

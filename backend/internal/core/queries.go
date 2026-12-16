@@ -310,7 +310,7 @@ func (s *LedgerService) ListTransactions(ctx context.Context, userID string, f T
 		       d.amount_kobo, d.currency,
 		       CASE WHEN d.category = 'REVERSAL' THEN 'reversed' ELSE COALESCE(t.status, d.status) END AS status,
 		       d.pay_cycle_id, d.transfer_id, t.provider_reference, t.failure_reason, d.created_at
-	` + fromClause + baseWhere + fmt.Sprintf(` ORDER BY d.created_at DESC LIMIT $%d OFFSET $%d`, idx, idx+1)
+	` + fromClause + baseWhere + fmt.Sprintf(` ORDER BY d.created_at DESC, CASE d.category WHEN 'SALARY_PAYIN' THEN 1 WHEN 'WALLET_SPLIT' THEN 2 WHEN 'BENEFICIARY_PAYOUT' THEN 2 ELSE 3 END DESC, d.id DESC LIMIT $%d OFFSET $%d`, idx, idx+1)
 
 	args = append(args, f.Limit, f.Offset)
 	rows, err := s.pool.Query(ctx, query, args...)

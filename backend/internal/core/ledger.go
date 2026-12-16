@@ -1036,9 +1036,9 @@ func insertBalancedJournalTx(
 	q := `
 		INSERT INTO public.ledger_entries (
 			journal_id, account_id, user_id, entry_type, amount_kobo, currency,
-			category, reference, description, status, pay_cycle_id, transfer_id, beneficiary_id
+			category, reference, description, status, pay_cycle_id, transfer_id, beneficiary_id, created_at
 		)
-		VALUES ($1, $2, $3, $4, $5, 'NGN', $6, $7, $8, $9, $10, $11, $12)
+		VALUES ($1, $2, $3, $4, $5, 'NGN', $6, $7, $8, $9, $10, $11, $12, clock_timestamp())
 	`
 	if _, err := tx.Exec(ctx, q, journalID, debitAccountID, userID, "DEBIT", amountKobo, category, reference, description, status, cycleID, transferID, beneficiaryID); err != nil {
 		return err

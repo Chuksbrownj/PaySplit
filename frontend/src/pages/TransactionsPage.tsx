@@ -4,7 +4,7 @@ import { ArrowLeftRight, Download, FileSpreadsheet, FileText, RefreshCw, RotateC
 import { AppLayout } from '../components/Layout';
 import { AlertBanner, Card, EmptyState, LoadingState, StatusBadge, SubPageView } from '../components/UI';
 import { apiRequest, downloadProtectedFile } from '../lib/api';
-import { formatCategoryLabel, formatDateTime, formatNaira } from '../lib/format';
+import { formatCategoryLabel, formatDateTime, formatSignedNaira, isCreditTransaction } from '../lib/format';
 import type { TransactionView } from '../types/api';
 
 export function TransactionsPage() {
@@ -115,7 +115,9 @@ export function TransactionsPage() {
             <div className="space-y-4 text-sm">
               <div className="rounded-xl bg-[#FAF9F6] p-4 text-center">
                 <p className="text-xs text-[#727A90]">{formatCategoryLabel(selectedTx.category)}</p>
-                <p className="mt-1 text-2xl font-bold text-[#171918]">{formatNaira(selectedTx.amount_kobo)}</p>
+                <p className={`mt-1 text-2xl font-bold ${isCreditTransaction(selectedTx.category) ? 'text-[#0F9523]' : 'text-[#C65948]'}`}>
+                  {formatSignedNaira(selectedTx.amount_kobo, selectedTx.category)}
+                </p>
                 <div className="mt-2 flex justify-center">
                   <StatusBadge status={selectedTx.status} />
                 </div>
@@ -291,8 +293,8 @@ export function TransactionsPage() {
                         <td className="py-3 pr-4">
                           <StatusBadge status={tx.status} />
                         </td>
-                        <td className="py-3 pr-4 text-right font-semibold text-[#171918]">
-                          {formatNaira(tx.amount_kobo)}
+                        <td className={`py-3 pr-4 text-right font-semibold whitespace-nowrap ${isCreditTransaction(tx.category) ? 'text-[#0F9523]' : 'text-[#C65948]'}`}>
+                          {formatSignedNaira(tx.amount_kobo, tx.category)}
                         </td>
                         <td className="py-3 text-right">
                           <span className="text-xs font-semibold text-[#33A7F5]">View →</span>
@@ -313,7 +315,9 @@ export function TransactionsPage() {
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-sm font-semibold">{tx.destination_label}</span>
-                      <span className="font-bold">{formatNaira(tx.amount_kobo)}</span>
+                      <span className={`font-bold ${isCreditTransaction(tx.category) ? 'text-[#0F9523]' : 'text-[#C65948]'}`}>
+                        {formatSignedNaira(tx.amount_kobo, tx.category)}
+                      </span>
                     </div>
                     <div className="mt-1 flex items-center justify-between text-xs text-[#727A90]">
                       <span>{formatCategoryLabel(tx.category)}</span>

@@ -5,7 +5,7 @@ import { AppLayout } from '../components/Layout';
 import { AlertBanner, Card, EmptyState, LoadingState, StatusBadge, SubPageView } from '../components/UI';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../lib/api';
-import { formatCategoryLabel, formatDate, formatNaira } from '../lib/format';
+import { formatCategoryLabel, formatDate, formatNaira, formatSignedNaira, isCreditTransaction } from '../lib/format';
 import type { DashboardSummary, SplitExecution, SplitPlan } from '../types/api';
 
 export function DashboardPage() {
@@ -401,7 +401,9 @@ export function DashboardPage() {
                         </p>
                       </div>
                       <div className="text-right">
-                        <p className="text-sm font-semibold text-[#171918]">{formatNaira(tx.amount_kobo)}</p>
+                        <p className={`text-sm font-semibold whitespace-nowrap ${isCreditTransaction(tx.category) ? 'text-[#0F9523]' : 'text-[#C65948]'}`}>
+                          {formatSignedNaira(tx.amount_kobo, tx.category)}
+                        </p>
                         <StatusBadge status={tx.status} />
                       </div>
                     </button>

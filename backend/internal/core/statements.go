@@ -29,6 +29,22 @@ func formatPDFAmount(kobo int64) string {
 	return fmt.Sprintf("%sNGN %s.%02d", sign, strings.Join(parts, ","), rem)
 }
 
+func isCreditCategory(cat string) bool {
+	switch cat {
+	case "SALARY_PAYIN", "REVERSAL", "WALLET_TO_SALARY":
+		return true
+	default:
+		return false
+	}
+}
+
+func formatSignedPDFAmount(kobo int64, cat string) string {
+	if isCreditCategory(cat) {
+		return "+" + formatPDFAmount(kobo)
+	}
+	return "-" + formatPDFAmount(kobo)
+}
+
 func formatHumanCategory(cat string) string {
 	switch cat {
 	case "SALARY_PAYIN":
@@ -82,10 +98,14 @@ func (s *LedgerService) GenerateTransactionReceiptPDF(ctx context.Context, userI
 	pdf.SetTextColor(186, 230, 253)
 	pdf.Text(28, 24.5, "OFFICIAL TRANSACTION RECEIPT")
 
-	pdf.SetTextColor(15, 23, 42)
+	if isCreditCategory(tx.Category) {
+		pdf.SetTextColor(15, 149, 35)
+	} else {
+		pdf.SetTextColor(198, 89, 72)
+	}
 	pdf.SetY(46)
 	pdf.SetFont("Helvetica", "B", 22)
-	pdf.CellFormat(0, 12, formatPDFAmount(tx.AmountKobo), "", 1, "L", false, 0, "")
+	pdf.CellFormat(0, 12, formatSignedPDFAmount(tx.AmountKobo, tx.Category), "", 1, "L", false, 0, "")
 	pdf.SetFont("Helvetica", "B", 10)
 	pdf.SetTextColor(71, 85, 105)
 	pdf.CellFormat(0, 7, "Status: "+strings.ToUpper(tx.Status), "", 1, "L", false, 0, "")
@@ -337,7 +357,7 @@ func (s *LedgerService) GenerateStatementPDF(ctx context.Context, userID string,
 	pdf.Ln(1)
 
 	headers := []string{"Date (UTC)", "Reference", "Type", "Source", "Destination", "Amount", "Status"}
-	widths := []float64{25, 31, 25, 29, 31, 25, 16}
+	widths := []float64{25, 30, 25, 29, 29, 28, 16}
 	aligns := []string{"L", "L", "L", "L", "L", "R", "C"}
 
 	drawTableHeader := func() {
@@ -383,8 +403,12 @@ func (s *LedgerService) GenerateStatementPDF(ctx context.Context, userID string,
 			pdf.CellFormat(widths[3], 7.5, truncate(tx.SourceLabel, 19), "B", 0, "L", fill, 0, "")
 			pdf.CellFormat(widths[4], 7.5, truncate(tx.DestinationLabel, 20), "B", 0, "L", fill, 0, "")
 			pdf.SetFont("Helvetica", "B", 7.5)
-			pdf.SetTextColor(15, 23, 42)
-			pdf.CellFormat(widths[5], 7.5, formatPDFAmount(tx.AmountKobo), "B", 0, "R", fill, 0, "")
+			if isCreditCategory(tx.Category) {
+				pdf.SetTextColor(15, 149, 35)
+			} else {
+				pdf.SetTextColor(198, 89, 72)
+			}
+			pdf.CellFormat(widths[5], 7.5, formatSignedPDFAmount(tx.AmountKobo, tx.Category), "B", 0, "R", fill, 0, "")
 
 			// Color-code transaction status for instant executive readability.
 			switch strings.ToLower(tx.Status) {
