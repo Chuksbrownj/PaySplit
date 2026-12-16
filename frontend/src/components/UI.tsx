@@ -29,7 +29,7 @@ export function PasswordInput({
 export function StatusBadge({ status }: { status: string }) {
   const s = status.toLowerCase();
   let cls = 'bg-slate-100 text-slate-700 border-slate-200';
-  let label = status.replace(/_/g, ' ');
+  const label = s === 'partial' ? 'Partially Completed' : status.replace(/_/g, ' ');
 
   if (['approved', 'success', 'completed', 'active', 'allocated', 'confirmed', 'verified'].includes(s)) {
     cls = 'bg-[#EEF5F0] text-[#0F9523] border-[#CBE5D1]';

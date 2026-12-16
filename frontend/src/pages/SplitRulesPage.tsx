@@ -723,7 +723,7 @@ export function SplitRulesPage() {
                 >
                   <div>
                     <p className="font-semibold text-[#171918]">
-                      Salary Base: {formatNaira(ex.total_income_kobo)} · {ex.trigger_type.replace(/_/g, ' ')}
+                      Salary Received: {formatNaira(ex.total_income_kobo)}
                     </p>
                     <p className="text-xs text-[#727A90]">
                       Wallets: {formatNaira(ex.total_wallet_kobo)} · Beneficiaries: {formatNaira(ex.total_beneficiary_kobo)} · Remainder: {formatNaira(ex.remainder_kobo)} · {formatDateTime(ex.created_at)}

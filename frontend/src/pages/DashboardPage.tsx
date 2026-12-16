@@ -359,7 +359,7 @@ export function DashboardPage() {
                     >
                       <div>
                         <p className="font-semibold text-[#171918]">
-                          {formatCategoryLabel(s.trigger_type)} · {formatNaira(s.total_income_kobo)}
+                          {s.trigger_type === 'manual_run_now' ? 'Manual Split' : 'Salary Split'} · {formatNaira(s.total_income_kobo)}
                         </p>
                         <p className="text-xs text-[#727A90]">
                           Allocated {formatNaira(s.total_allocated_kobo)} · Remainder {formatNaira(s.remainder_kobo)} · {formatDate(s.created_at)}

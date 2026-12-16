@@ -77,7 +77,7 @@ export function AppLayout({
   }, []);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || user.role === 'admin') return;
     apiRequest<{ notifications: NotificationItem[] }>('/api/notifications')
       .then((res) => setNotifications(res.notifications || []))
       .catch(() => {});
@@ -269,60 +269,62 @@ export function AppLayout({
             </div>
           </div>
 
-          <div className="relative flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setNotifOpen((o) => !o)}
-              aria-label={`Notifications (${unreadCount} unread)`}
-              className="relative rounded-xl border border-[#E4E4E4] bg-white p-2 text-[#555653] hover:bg-[#FAF9F6] focus:outline-none focus:ring-2 focus:ring-[#33A7F5]"
-            >
-              <Bell className="h-4 w-4" />
-              {unreadCount > 0 && (
-                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#33A7F5] px-1 text-[10px] font-bold text-white">
-                  {unreadCount}
-                </span>
-              )}
-            </button>
+          {!isAdmin && (
+            <div className="relative flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setNotifOpen((o) => !o)}
+                aria-label={`Notifications (${unreadCount} unread)`}
+                className="relative rounded-xl border border-[#E4E4E4] bg-white p-2 text-[#555653] hover:bg-[#FAF9F6] focus:outline-none focus:ring-2 focus:ring-[#33A7F5]"
+              >
+                <Bell className="h-4 w-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#33A7F5] px-1 text-[10px] font-bold text-white">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
 
-            {notifOpen && (
-              <div className="absolute right-0 top-12 z-50 w-80 rounded-2xl border border-[#E4E4E4] bg-white p-4 shadow-xl">
-                <div className="mb-3 flex items-center justify-between">
-                  <span className="text-sm font-semibold text-[#171918]">Notifications</span>
-                  {unreadCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => void markRead('all')}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[#33A7F5] hover:underline"
-                    >
-                      <Check className="h-3.5 w-3.5" /> Mark all read
-                    </button>
+              {notifOpen && (
+                <div className="absolute right-0 top-12 z-50 w-80 rounded-2xl border border-[#E4E4E4] bg-white p-4 shadow-xl">
+                  <div className="mb-3 flex items-center justify-between">
+                    <span className="text-sm font-semibold text-[#171918]">Notifications</span>
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => void markRead('all')}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[#33A7F5] hover:underline"
+                      >
+                        <Check className="h-3.5 w-3.5" /> Mark all read
+                      </button>
+                    )}
+                  </div>
+                  {notifications.length === 0 ? (
+                    <p className="py-6 text-center text-xs text-[#727A90]">No notifications yet.</p>
+                  ) : (
+                    <div className="max-h-72 space-y-2 overflow-y-auto">
+                      {notifications.slice(0, 12).map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={() => void markRead(n.id)}
+                          className={`w-full rounded-xl border p-2.5 text-left text-xs transition ${
+                            n.is_read
+                              ? 'border-transparent bg-[#FAF9F6] text-[#555653]'
+                              : 'border-[#BAE2FD] bg-[#EAF6FF]/60 text-[#171918]'
+                          }`}
+                        >
+                          <p className="font-semibold">{n.title}</p>
+                          <p className="mt-0.5 leading-relaxed">{n.message}</p>
+                          <p className="mt-1 text-[10px] text-[#727A90]">{formatDateTime(n.created_at)}</p>
+                        </button>
+                      ))}
+                    </div>
                   )}
                 </div>
-                {notifications.length === 0 ? (
-                  <p className="py-6 text-center text-xs text-[#727A90]">No notifications yet.</p>
-                ) : (
-                  <div className="max-h-72 space-y-2 overflow-y-auto">
-                    {notifications.slice(0, 12).map((n) => (
-                      <button
-                        key={n.id}
-                        type="button"
-                        onClick={() => void markRead(n.id)}
-                        className={`w-full rounded-xl border p-2.5 text-left text-xs transition ${
-                          n.is_read
-                            ? 'border-transparent bg-[#FAF9F6] text-[#555653]'
-                            : 'border-[#BAE2FD] bg-[#EAF6FF]/60 text-[#171918]'
-                        }`}
-                      >
-                        <p className="font-semibold">{n.title}</p>
-                        <p className="mt-0.5 leading-relaxed">{n.message}</p>
-                        <p className="mt-1 text-[10px] text-[#727A90]">{formatDateTime(n.created_at)}</p>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          )}
         </header>
 
         <main className="mx-auto max-w-7xl px-4 py-6 pb-24 sm:px-8 lg:pb-8">{children}</main>
