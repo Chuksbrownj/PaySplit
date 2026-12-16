@@ -99,3 +99,12 @@ func (h *AdminHandler) GetTestRun(w http.ResponseWriter, r *http.Request) {
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{"execution": ex})
 }
+
+func (h *AdminHandler) ListAuditLogs(w http.ResponseWriter, r *http.Request) {
+	logs, err := h.admin.ListAuditLogs(r.Context(), r.URL.Query().Get("q"))
+	if err != nil {
+		WriteError(w, http.StatusInternalServerError, "Failed to load audit logs")
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"audit_logs": logs})
+}

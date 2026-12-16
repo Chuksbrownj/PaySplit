@@ -46,6 +46,13 @@ export function DestinationsPage() {
   const [resolvingBank, setResolvingBank] = useState(false);
   const [resolveError, setResolveError] = useState('');
   const [selectedBeneficiary, setSelectedBeneficiary] = useState<Beneficiary | null>(null);
+  const [editingBeneficiary, setEditingBeneficiary] = useState(false);
+  const [editBForm, setEditBForm] = useState({
+    name: '',
+    category: 'Family',
+    customCategory: '',
+    narration: '',
+  });
 
   const loadAll = async () => {
     try {
@@ -272,6 +279,45 @@ export function DestinationsPage() {
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save beneficiary');
+    }
+  };
+
+  const openEditBeneficiary = (b: Beneficiary) => {
+    const isPreset = BENEFICIARY_CATEGORIES.includes(b.category) && b.category !== 'Other';
+    setEditBForm({
+      name: b.name,
+      category: isPreset ? b.category : 'Other',
+      customCategory: isPreset ? '' : b.category === 'Other' ? '' : b.category,
+      narration: b.narration || '',
+    });
+    setEditingBeneficiary(true);
+  };
+
+  const handleUpdateBeneficiary = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedBeneficiary) return;
+    setError('');
+    setSuccess('');
+    const finalCategory = editBForm.category === 'Other' ? editBForm.customCategory.trim() : editBForm.category;
+    if (!finalCategory) {
+      setError('Enter a custom category title.');
+      return;
+    }
+    try {
+      const res = await apiRequest<{ beneficiary: Beneficiary }>(`/api/beneficiaries/${selectedBeneficiary.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          name: editBForm.name,
+          category: finalCategory,
+          narration: editBForm.narration,
+        }),
+      });
+      setSelectedBeneficiary(res.beneficiary);
+      setEditingBeneficiary(false);
+      await loadAll();
+      setSuccess('Beneficiary updated.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update beneficiary');
     }
   };
 
@@ -772,10 +818,14 @@ export function DestinationsPage() {
       <AppLayout title={selectedBeneficiary.name}>
         <div className="space-y-4">
           {error && <AlertBanner variant="error" message={error} />}
+          {success && <AlertBanner variant="success" message={success} />}
           <SubPageView
             title={selectedBeneficiary.name}
             backLabel="Back to Beneficiaries"
-            onBack={() => setSelectedBeneficiary(null)}
+            onBack={() => {
+              setSelectedBeneficiary(null);
+              setEditingBeneficiary(false);
+            }}
           >
             <div className="space-y-4 text-sm">
               <div className="rounded-xl bg-[#FAF9F6] p-4 space-y-1.5">
@@ -784,6 +834,76 @@ export function DestinationsPage() {
                 <p><strong>Account Name:</strong> {selectedBeneficiary.account_name}</p>
                 <p><strong>Category:</strong> {selectedBeneficiary.category}</p>
                 {selectedBeneficiary.narration && <p><strong>Narration:</strong> {selectedBeneficiary.narration}</p>}
+              </div>
+
+              <div className="rounded-xl border border-[#E4E4E4] p-4">
+                <div className="flex items-center justify-between">
+                  <p className="font-semibold text-[#171918]">Beneficiary Details</p>
+                  <button
+                    type="button"
+                    onClick={() => (editingBeneficiary ? setEditingBeneficiary(false) : openEditBeneficiary(selectedBeneficiary))}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#E4E4E4] px-2.5 py-1 text-xs font-semibold text-[#555653] hover:bg-[#FAF9F6]"
+                  >
+                    <Pencil className="h-3 w-3" /> {editingBeneficiary ? 'Cancel' : 'Edit'}
+                  </button>
+                </div>
+                {editingBeneficiary ? (
+                  <form onSubmit={(e) => void handleUpdateBeneficiary(e)} className="mt-3 space-y-3">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label htmlFor="eb-name" className="mb-1 block text-xs font-medium">Beneficiary Name *</label>
+                        <input
+                          id="eb-name"
+                          required
+                          value={editBForm.name}
+                          onChange={(e) => setEditBForm({ ...editBForm, name: e.target.value })}
+                          className="w-full rounded-xl border border-[#D0D5DD] px-3 py-2 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="eb-cat" className="mb-1 block text-xs font-medium">Category *</label>
+                        <select
+                          id="eb-cat"
+                          value={editBForm.category}
+                          onChange={(e) => setEditBForm({ ...editBForm, category: e.target.value })}
+                          className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3 py-2 text-sm"
+                        >
+                          {BENEFICIARY_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                        </select>
+                      </div>
+                    </div>
+                    {editBForm.category === 'Other' && (
+                      <div>
+                        <label htmlFor="eb-custom-cat" className="mb-1 block text-xs font-medium">Custom Category Title *</label>
+                        <input
+                          id="eb-custom-cat"
+                          required
+                          maxLength={40}
+                          placeholder="e.g. Charity, Landlord"
+                          value={editBForm.customCategory}
+                          onChange={(e) => setEditBForm({ ...editBForm, customCategory: e.target.value })}
+                          className="w-full rounded-xl border border-[#D0D5DD] px-3 py-2 text-sm"
+                        />
+                      </div>
+                    )}
+                    <div>
+                      <label htmlFor="eb-narr" className="mb-1 block text-xs font-medium">Default Narration (optional)</label>
+                      <input
+                        id="eb-narr"
+                        value={editBForm.narration}
+                        onChange={(e) => setEditBForm({ ...editBForm, narration: e.target.value })}
+                        className="w-full rounded-xl border border-[#D0D5DD] px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <button type="submit" className="rounded-xl bg-[#33A7F5] px-4 py-2 text-xs font-semibold text-white">
+                      Save Changes
+                    </button>
+                  </form>
+                ) : (
+                  <p className="mt-1.5 text-xs text-[#727A90]">
+                    Update nickname, category, or default transfer narration anytime.
+                  </p>
+                )}
               </div>
 
               <div className="rounded-xl border border-[#E4E4E4] p-4">

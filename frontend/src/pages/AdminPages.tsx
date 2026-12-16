@@ -5,7 +5,7 @@ import { AppLayout } from '../components/Layout';
 import { AlertBanner, Card, EmptyState, LoadingState, StatusBadge, SubPageView } from '../components/UI';
 import { apiRequest } from '../lib/api';
 import { finalizeMoneyInput, formatBps, formatDate, formatDateTime, formatMoneyInput, formatNaira, nairaToKobo } from '../lib/format';
-import type { AdminOverview, AdminSalaryTxItem, AdminUserDetail, AdminUserListItem, SplitExecution } from '../types/api';
+import type { AdminAuditLogItem, AdminOverview, AdminSalaryTxItem, AdminUserDetail, AdminUserListItem, SplitExecution } from '../types/api';
 import { SettingsPage } from './SettingsPage';
 
 export function AdminOverviewPage() {
@@ -140,6 +140,7 @@ export function AdminUsersPage() {
 
   const [detail, setDetail] = useState<AdminUserDetail | null>(null);
   const [payInAmount, setPayInAmount] = useState('600,000.00');
+  const [confirmPayInKobo, setConfirmPayInKobo] = useState<number | null>(null);
   const [payInRunning, setPayInRunning] = useState(false);
   const [payInResult, setPayInResult] = useState<SplitExecution | null>(null);
 
@@ -161,6 +162,7 @@ export function AdminUsersPage() {
   const openUserDetail = async (id: string) => {
     setError('');
     setPayInResult(null);
+    setConfirmPayInKobo(null);
     setPayInAmount('600,000.00');
     try {
       const res = await apiRequest<AdminUserDetail>(`/api/admin/users/${id}`);
@@ -178,7 +180,7 @@ export function AdminUsersPage() {
     }
   }, [searchParams, setSearchParams]);
 
-  const handleTestPayIn = async (e: React.FormEvent) => {
+  const handleRequestPayIn = (e: React.FormEvent) => {
     e.preventDefault();
     if (!detail) return;
     const kobo = nairaToKobo(payInAmount);
@@ -187,13 +189,19 @@ export function AdminUsersPage() {
       return;
     }
     setError('');
+    setConfirmPayInKobo(kobo);
+  };
+
+  const handleConfirmPayIn = async () => {
+    if (!detail || !confirmPayInKobo) return;
+    setError('');
     setPayInRunning(true);
     try {
       const res = await apiRequest<{ execution: SplitExecution }>('/api/admin/pay-ins', {
         method: 'POST',
-        body: JSON.stringify({ user_id: detail.profile.id, amount_kobo: kobo }),
+        body: JSON.stringify({ user_id: detail.profile.id, amount_kobo: confirmPayInKobo }),
       });
-      setPayInResult(res.execution);
+      setConfirmPayInKobo(null);
       await openUserDetail(detail.profile.id);
       setPayInResult(res.execution);
     } catch (err) {
@@ -285,27 +293,58 @@ export function AdminUsersPage() {
               )}
 
               {detail.profile.kyc_status === 'approved' && detail.salary_account ? (
-                <form onSubmit={handleTestPayIn} className="space-y-3 rounded-xl border border-[#BAE2FD] bg-[#EAF6FF]/50 p-4">
-                  <p className="text-xs font-semibold text-[#17415D]">Initiate Sandbox Salary Pay-In</p>
-                  <div className="flex gap-2">
-                    <input
-                      aria-label="Test salary amount in Naira"
-                      inputMode="decimal"
-                      value={payInAmount}
-                      onChange={(e) => setPayInAmount(formatMoneyInput(e.target.value))}
-                      onBlur={(e) => setPayInAmount(finalizeMoneyInput(e.target.value))}
-                      placeholder="600,000.00"
-                      className="flex-1 rounded-xl border border-[#D0D5DD] bg-white px-3 py-2 text-sm"
-                    />
-                    <button
-                      type="submit"
-                      disabled={payInRunning}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#33A7F5] px-4 py-2 text-xs font-semibold text-white"
-                    >
-                      <Play className="h-3.5 w-3.5" /> {payInRunning ? 'Running...' : 'Trigger Pay-In'}
-                    </button>
+                confirmPayInKobo ? (
+                  <div className="space-y-3 rounded-xl border border-[#BAE2FD] bg-[#EAF6FF]/60 p-4 text-xs">
+                    <p className="text-sm font-semibold text-[#17415D]">Confirm Sandbox Salary Pay-In</p>
+                    <div className="space-y-1.5 rounded-xl bg-white p-3">
+                      <div className="flex justify-between"><span className="text-[#727A90]">Recipient User</span><strong>{detail.profile.first_name} {detail.profile.last_name}</strong></div>
+                      <div className="flex justify-between"><span className="text-[#727A90]">Salary Account</span><strong className="font-mono">{detail.salary_account.virtual_account_number}</strong></div>
+                      <div className="flex justify-between"><span className="text-[#727A90]">Amount to Credit</span><strong>{formatNaira(confirmPayInKobo)}</strong></div>
+                      <div className="flex justify-between"><span className="text-[#727A90]">Active Split Rules</span><strong>{detail.split_rules.filter((r) => r.status === 'active').length}</strong></div>
+                      <div className="flex justify-between"><span className="text-[#727A90]">Environment</span><strong>Sandbox Test</strong></div>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={payInRunning}
+                        onClick={() => setConfirmPayInKobo(null)}
+                        className="rounded-xl border border-[#D0D5DD] bg-white px-4 py-2 font-semibold text-[#171918] disabled:opacity-50"
+                      >
+                        Back
+                      </button>
+                      <button
+                        type="button"
+                        disabled={payInRunning}
+                        onClick={() => void handleConfirmPayIn()}
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#33A7F5] py-2 font-semibold text-white disabled:opacity-60"
+                      >
+                        <Play className="h-3.5 w-3.5" /> {payInRunning ? 'Running Split...' : 'Confirm & Trigger Pay-In'}
+                      </button>
+                    </div>
                   </div>
-                </form>
+                ) : (
+                  <form onSubmit={handleRequestPayIn} className="space-y-3 rounded-xl border border-[#BAE2FD] bg-[#EAF6FF]/50 p-4">
+                    <p className="text-xs font-semibold text-[#17415D]">Initiate Sandbox Salary Pay-In</p>
+                    <div className="flex gap-2">
+                      <input
+                        aria-label="Test salary amount in Naira"
+                        inputMode="decimal"
+                        value={payInAmount}
+                        onChange={(e) => setPayInAmount(formatMoneyInput(e.target.value))}
+                        onBlur={(e) => setPayInAmount(finalizeMoneyInput(e.target.value))}
+                        placeholder="600,000.00"
+                        className="flex-1 rounded-xl border border-[#D0D5DD] bg-white px-3 py-2 text-sm"
+                      />
+                      <button
+                        type="submit"
+                        disabled={payInRunning}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#33A7F5] px-4 py-2 text-xs font-semibold text-white"
+                      >
+                        <Play className="h-3.5 w-3.5" /> Review Pay-In
+                      </button>
+                    </div>
+                  </form>
+                )
               ) : (
                 <AlertBanner
                   variant="warning"
@@ -445,7 +484,8 @@ export function AdminUsersPage() {
 
 export function AdminTransactionsPage() {
   const [txs, setTxs] = useState<AdminSalaryTxItem[]>([]);
-  const [testOnly, setTestOnly] = useState(false);
+  const [auditLogs, setAuditLogs] = useState<AdminAuditLogItem[]>([]);
+  const [view, setView] = useState<'all' | 'tests' | 'audit'>('all');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [loading, setLoading] = useState(true);
@@ -453,11 +493,17 @@ export function AdminTransactionsPage() {
 
   useEffect(() => {
     setLoading(true);
-    const path = testOnly ? '/api/admin/pay-ins' : '/api/admin/salary-transactions';
+    if (view === 'audit') {
+      apiRequest<{ audit_logs: AdminAuditLogItem[] }>('/api/admin/audit-logs')
+        .then((res) => setAuditLogs(res.audit_logs || []))
+        .finally(() => setLoading(false));
+      return;
+    }
+    const path = view === 'tests' ? '/api/admin/pay-ins' : '/api/admin/salary-transactions';
     apiRequest<{ salary_transactions?: AdminSalaryTxItem[]; runs?: AdminSalaryTxItem[] }>(path)
       .then((res) => setTxs(res.salary_transactions || res.runs || []))
       .finally(() => setLoading(false));
-  }, [testOnly]);
+  }, [view]);
 
   const filteredTxs = txs.filter((tx) => {
     const q = search.trim().toLowerCase();
@@ -469,6 +515,17 @@ export function AdminTransactionsPage() {
     const effectiveStatus = (tx.split_status || tx.status || '').toLowerCase();
     const matchStatus = statusFilter === 'all' || effectiveStatus === statusFilter;
     return matchSearch && matchStatus;
+  });
+
+  const filteredAuditLogs = auditLogs.filter((log) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      log.action.toLowerCase().includes(q) ||
+      log.actor_email.toLowerCase().includes(q) ||
+      log.actor_name.toLowerCase().includes(q) ||
+      log.entity_type.toLowerCase().includes(q)
+    );
   });
 
   const inspectRun = async (cycleId: string) => {
@@ -510,23 +567,30 @@ export function AdminTransactionsPage() {
   }
 
   return (
-    <AppLayout title="Platform Salary Ledger">
+    <AppLayout title="Platform Ledger & Audit Logs">
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex rounded-xl border border-[#E4E4E4] bg-white p-1">
             <button
               type="button"
-              onClick={() => setTestOnly(false)}
-              className={`rounded-lg px-4 py-2 text-xs font-semibold ${!testOnly ? 'bg-[#EAF6FF] text-[#17415D]' : 'text-[#555653]'}`}
+              onClick={() => setView('all')}
+              className={`rounded-lg px-4 py-2 text-xs font-semibold ${view === 'all' ? 'bg-[#EAF6FF] text-[#17415D]' : 'text-[#555653]'}`}
             >
               All Salary Payments
             </button>
             <button
               type="button"
-              onClick={() => setTestOnly(true)}
-              className={`rounded-lg px-4 py-2 text-xs font-semibold ${testOnly ? 'bg-[#EAF6FF] text-[#17415D]' : 'text-[#555653]'}`}
+              onClick={() => setView('tests')}
+              className={`rounded-lg px-4 py-2 text-xs font-semibold ${view === 'tests' ? 'bg-[#EAF6FF] text-[#17415D]' : 'text-[#555653]'}`}
             >
               Admin Test Runs
+            </button>
+            <button
+              type="button"
+              onClick={() => setView('audit')}
+              className={`rounded-lg px-4 py-2 text-xs font-semibold ${view === 'audit' ? 'bg-[#EAF6FF] text-[#17415D]' : 'text-[#555653]'}`}
+            >
+              Audit Logs
             </button>
           </div>
 
@@ -534,35 +598,72 @@ export function AdminTransactionsPage() {
             <div className="relative">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-[#727A90]" />
               <input
-                aria-label="Search salary transactions"
-                placeholder="Search user or reference..."
+                aria-label={view === 'audit' ? 'Search audit logs' : 'Search salary transactions'}
+                placeholder={view === 'audit' ? 'Search action or actor...' : 'Search user or reference...'}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="rounded-xl border border-[#D0D5DD] bg-white py-2 pl-9 pr-3.5 text-xs focus:border-[#33A7F5] focus:outline-none"
               />
             </div>
-            <select
-              aria-label="Filter by split status"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="rounded-xl border border-[#D0D5DD] bg-white px-3 py-2 text-xs"
-            >
-              <option value="all">All statuses</option>
-              <option value="completed">Completed</option>
-              <option value="partial">Partial</option>
-              <option value="pending">Pending</option>
-              <option value="failed">Failed</option>
-              <option value="confirmed">Confirmed</option>
-            </select>
+            {view !== 'audit' && (
+              <select
+                aria-label="Filter by split status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="rounded-xl border border-[#D0D5DD] bg-white px-3 py-2 text-xs"
+              >
+                <option value="all">All statuses</option>
+                <option value="completed">Completed</option>
+                <option value="partial">Partial</option>
+                <option value="pending">Pending</option>
+                <option value="failed">Failed</option>
+                <option value="confirmed">Confirmed</option>
+              </select>
+            )}
           </div>
         </div>
 
         <Card>
           {loading ? (
-            <LoadingState message="Loading salary ledger..." />
+            <LoadingState message={view === 'audit' ? 'Loading audit logs...' : 'Loading salary ledger...'} />
+          ) : view === 'audit' ? (
+            filteredAuditLogs.length === 0 ? (
+              <EmptyState
+                title="No audit events found"
+                description="Security, KYC, rule, and admin actions are recorded automatically."
+              />
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-[#E4E4E4] text-xs text-[#727A90]">
+                      <th className="py-2.5 pr-4">Timestamp</th>
+                      <th className="py-2.5 pr-4">Actor</th>
+                      <th className="py-2.5 pr-4">Action</th>
+                      <th className="py-2.5 pr-4">Entity</th>
+                      <th className="py-2.5">Details</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F1F1F1]">
+                    {filteredAuditLogs.map((log) => (
+                      <tr key={log.id}>
+                        <td className="py-3 pr-4 text-xs text-[#727A90] whitespace-nowrap">{formatDateTime(log.created_at)}</td>
+                        <td className="py-3 pr-4">
+                          <p className="text-xs font-semibold">{log.actor_name}</p>
+                          <p className="text-[11px] text-[#727A90]">{log.actor_email} · {log.actor_role}</p>
+                        </td>
+                        <td className="py-3 pr-4 font-mono text-xs font-semibold text-[#17415D]">{log.action}</td>
+                        <td className="py-3 pr-4 text-xs capitalize text-[#555653]">{log.entity_type || '—'}</td>
+                        <td className="py-3 font-mono text-[11px] text-[#727A90] max-w-xs truncate">{log.metadata && log.metadata !== '{}' ? log.metadata : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )
           ) : filteredTxs.length === 0 ? (
             <EmptyState
-              title={txs.length > 0 ? 'No matching salary transactions' : testOnly ? 'No admin test runs yet' : 'No salary transactions yet'}
+              title={txs.length > 0 ? 'No matching salary transactions' : view === 'tests' ? 'No admin test runs yet' : 'No salary transactions yet'}
               description={txs.length > 0 ? 'Try adjusting your search or status filter.' : 'Initiate a test salary pay-in from Manage Users to inspect end-to-end splits.'}
             />
           ) : (

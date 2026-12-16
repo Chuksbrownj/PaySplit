@@ -257,3 +257,16 @@ export interface AdminUserDetail {
   split_rules: SplitRule[];
   split_history: SplitExecution[];
 }
+
+export interface AdminAuditLogItem {
+  id: string;
+  user_id?: string | null;
+  actor_email: string;
+  actor_name: string;
+  actor_role: string;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  metadata: string;
+  created_at: string;
+}

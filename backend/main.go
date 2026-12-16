@@ -172,6 +172,7 @@ func main() {
 	mux.HandleFunc("GET /api/admin/pay-ins", handlers.RequireAdmin(authService, adminHandler.ListTestRuns))
 	mux.HandleFunc("POST /api/admin/pay-ins", handlers.RequireAdmin(authService, adminHandler.InitiatePayIn))
 	mux.HandleFunc("GET /api/admin/pay-ins/{id}", handlers.RequireAdmin(authService, adminHandler.GetTestRun))
+	mux.HandleFunc("GET /api/admin/audit-logs", handlers.RequireAdmin(authService, adminHandler.ListAuditLogs))
 
 	// Provider Webhooks & Cron
 	mux.HandleFunc("POST /api/webhooks/paystack", ledgerHandler.PaystackWebhook)

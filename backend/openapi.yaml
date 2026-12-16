@@ -288,6 +288,13 @@ paths:
       responses:
         '201':
           description: Split execution result
+  /api/admin/audit-logs:
+    get:
+      security: [{ BearerAuth: [] }]
+      summary: List searchable platform security and financial audit logs (admin role required)
+      responses:
+        '200':
+          description: Audit log entries
   /api/webhooks/paystack:
     post:
       summary: Paystack HMAC-SHA512 signed webhook listener

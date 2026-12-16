@@ -233,6 +233,19 @@ func (s *AdminService) InitiateTestPayIn(ctx context.Context, adminID, targetUse
 	return execResult, nil
 }
 
+type AdminAuditLogItem struct {
+	ID         string    `json:"id"`
+	UserID     *string   `json:"user_id,omitempty"`
+	ActorEmail string    `json:"actor_email"`
+	ActorName  string    `json:"actor_name"`
+	ActorRole  string    `json:"actor_role"`
+	Action     string    `json:"action"`
+	EntityType string    `json:"entity_type"`
+	EntityID   string    `json:"entity_id"`
+	Metadata   string    `json:"metadata"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
 func (s *AdminService) GetAdminRun(ctx context.Context, cycleID string) (SplitExecution, error) {
 	var userID string
 	err := s.pool.QueryRow(ctx, `SELECT user_id FROM public.pay_cycles WHERE id = $1`, cycleID).Scan(&userID)
@@ -243,4 +256,47 @@ func (s *AdminService) GetAdminRun(ctx context.Context, cycleID string) (SplitEx
 		return SplitExecution{}, err
 	}
 	return s.ledger.GetSplitExecution(ctx, userID, cycleID)
+}
+
+// List recent platform audit log entries with optional search filtering.
+func (s *AdminService) ListAuditLogs(ctx context.Context, search string) ([]AdminAuditLogItem, error) {
+	query := `
+		SELECT al.id::TEXT, al.user_id::TEXT,
+		       COALESCE(p.email, 'system'),
+		       COALESCE(NULLIF(TRIM(p.first_name || ' ' || p.last_name), ''), 'System'),
+		       COALESCE(p.role, 'system'),
+		       al.action,
+		       COALESCE(al.entity_type, ''),
+		       COALESCE(al.entity_id::TEXT, ''),
+		       COALESCE(al.metadata::TEXT, ''),
+		       al.created_at
+		FROM public.audit_logs al
+		LEFT JOIN public.profiles p ON p.id = al.user_id
+		WHERE 1=1
+	`
+	args := []any{}
+	if strings.TrimSpace(search) != "" {
+		query += ` AND (al.action ILIKE $1 OR COALESCE(p.email, '') ILIKE $1 OR COALESCE(al.entity_type, '') ILIKE $1)`
+		args = append(args, "%"+strings.TrimSpace(search)+"%")
+	}
+	query += ` ORDER BY al.created_at DESC LIMIT 150`
+
+	rows, err := s.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	items := make([]AdminAuditLogItem, 0)
+	for rows.Next() {
+		var it AdminAuditLogItem
+		if err := rows.Scan(
+			&it.ID, &it.UserID, &it.ActorEmail, &it.ActorName, &it.ActorRole,
+			&it.Action, &it.EntityType, &it.EntityID, &it.Metadata, &it.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, it)
+	}
+	return items, rows.Err()
 }
