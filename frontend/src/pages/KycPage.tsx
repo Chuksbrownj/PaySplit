@@ -29,6 +29,7 @@ export function KycPage() {
   const [address, setAddress] = useState('');
   const [submittingKyc, setSubmittingKyc] = useState(false);
   const [cameraActive, setCameraActive] = useState(false);
+  const [cameraUnavailable, setCameraUnavailable] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -97,6 +98,7 @@ export function KycPage() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
       streamRef.current = stream;
+      setCameraUnavailable(false);
       setCameraActive(true);
       setTimeout(() => {
         if (videoRef.current) {
@@ -104,7 +106,8 @@ export function KycPage() {
         }
       }, 50);
     } catch {
-      setError('Camera permission denied or unavailable. You can upload a clear selfie image instead.');
+      setCameraUnavailable(true);
+      setError('Camera unavailable or permission denied. Allow camera access or use the fallback upload below.');
     }
   };
 
@@ -427,19 +430,24 @@ export function KycPage() {
                 </div>
 
                 <div>
-                  <span className="mb-1.5 block text-xs font-medium text-[#171918]">Live Selfie Check *</span>
+                  <span className="mb-1 block text-xs font-medium text-[#171918]">Live Selfie Check *</span>
+                  <p className="mb-2 text-[11px] text-[#727A90]">
+                    Position your face clearly in good lighting and allow camera access to verify liveness.
+                  </p>
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={startCamera}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#D0D5DD] bg-white px-3.5 py-2 text-xs font-medium hover:bg-[#FAF9F6]"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#D0D5DD] bg-white px-4 py-2 text-xs font-semibold hover:bg-[#FAF9F6]"
                     >
-                      <Camera className="h-4 w-4" /> Use Webcam
+                      <Camera className="h-4 w-4 text-[#33A7F5]" /> {selfieBase64 ? 'Retake Live Selfie' : 'Take Live Selfie'}
                     </button>
-                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#D0D5DD] bg-white px-3.5 py-2 text-xs font-medium hover:bg-[#FAF9F6]">
-                      <Upload className="h-4 w-4" /> Upload Selfie
-                      <input type="file" accept="image/*" capture="user" onChange={handleFileUpload} className="sr-only" />
-                    </label>
+                    {cameraUnavailable && (
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#D0D5DD] bg-white px-3.5 py-2 text-xs font-medium hover:bg-[#FAF9F6]">
+                        <Upload className="h-4 w-4" /> Fallback Upload
+                        <input type="file" accept="image/*" capture="user" onChange={handleFileUpload} className="sr-only" />
+                      </label>
+                    )}
                   </div>
                   {cameraActive && (
                     <div className="mt-3 space-y-2">
