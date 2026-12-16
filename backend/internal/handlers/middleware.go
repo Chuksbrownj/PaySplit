@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"log"
 	"net"
 	"net/http"
 	"strings"
@@ -38,6 +39,19 @@ func isAllowedOrigin(origin, allowedConfig string) bool {
 		}
 	}
 	return false
+}
+
+// RecoverMiddleware catches handler panics and returns a clean 500 JSON error.
+func RecoverMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Printf("[PANIC RECOVERED] %s %s: %v", r.Method, r.URL.Path, rec)
+				WriteError(w, http.StatusInternalServerError, "An unexpected server error occurred")
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
 }
 
 // CORSMiddleware allows frontend origins to send authenticated JSON requests.
@@ -142,6 +156,13 @@ func (rl *RateLimiter) Limit(next http.HandlerFunc) http.HandlerFunc {
 		cutoff := now.Add(-rl.window)
 
 		rl.mu.Lock()
+		if len(rl.requests) > 500 {
+			for k, entries := range rl.requests {
+				if len(entries) == 0 || !entries[len(entries)-1].After(cutoff) {
+					delete(rl.requests, k)
+				}
+			}
+		}
 		history := rl.requests[ip]
 		kept := history[:0]
 		for _, ts := range history {

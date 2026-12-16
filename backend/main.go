@@ -179,8 +179,17 @@ func main() {
 	mux.HandleFunc("POST /api/webhooks/persona", kycHandler.PersonaWebhook)
 	mux.HandleFunc("POST /api/cron/reconcile-and-remind", ledgerHandler.CronReconcile)
 
+	srv := &http.Server{
+		Addr:              "0.0.0.0:" + cfg.Port,
+		Handler:           handlers.RecoverMiddleware(handlers.CORSMiddleware(cfg.FrontendURL, mux)),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       20 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
 	log.Printf("PaySplit Go backend running on http://localhost:%s", cfg.Port)
-	if err := http.ListenAndServe("0.0.0.0:"+cfg.Port, handlers.CORSMiddleware(cfg.FrontendURL, mux)); err != nil {
+	if err := srv.ListenAndServe(); err != nil {
 		log.Fatalf("Server failed to start: %v", err)
 	}
 }

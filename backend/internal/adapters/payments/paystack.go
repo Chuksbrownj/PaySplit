@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -19,9 +20,12 @@ import (
 
 // PaystackPaymentAdapter implements virtual accounts, bank lookups, and transfers via Paystack.
 type PaystackPaymentAdapter struct {
-	baseURL    string
-	secretKey  string
-	httpClient *http.Client
+	baseURL     string
+	secretKey   string
+	httpClient  *http.Client
+	banksMu     sync.RWMutex
+	banksCache  []ports.BankInfo
+	banksExpiry time.Time
 }
 
 func NewPaystackPaymentAdapter(secretKey string) *PaystackPaymentAdapter {
@@ -121,6 +125,14 @@ func (a *PaystackPaymentAdapter) ProvisionVirtualAccount(ctx context.Context, em
 }
 
 func (a *PaystackPaymentAdapter) ListBanks(ctx context.Context) ([]ports.BankInfo, error) {
+	a.banksMu.RLock()
+	if len(a.banksCache) > 0 && time.Now().Before(a.banksExpiry) {
+		cached := append([]ports.BankInfo(nil), a.banksCache...)
+		a.banksMu.RUnlock()
+		return cached, nil
+	}
+	a.banksMu.RUnlock()
+
 	status, body, err := a.doRequest(ctx, http.MethodGet, "/bank?currency=NGN", nil)
 	if err != nil || status >= 400 {
 		return nil, fmt.Errorf("failed to fetch Paystack banks")
@@ -132,6 +144,11 @@ func (a *PaystackPaymentAdapter) ListBanks(ctx context.Context) ([]ports.BankInf
 	if err := json.Unmarshal(body, &parsed); err != nil {
 		return nil, err
 	}
+
+	a.banksMu.Lock()
+	a.banksCache = append([]ports.BankInfo(nil), parsed.Data...)
+	a.banksExpiry = time.Now().Add(6 * time.Hour)
+	a.banksMu.Unlock()
 	return parsed.Data, nil
 }
 

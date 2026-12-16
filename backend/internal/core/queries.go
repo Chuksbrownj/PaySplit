@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -94,19 +95,57 @@ func (s *LedgerService) GetDashboard(ctx context.Context, userID string, destSvc
 		return DashboardSummary{}, err
 	}
 
-	overview, _ := kycSvc.GetOverview(ctx, userID)
-	wallets, _ := destSvc.ListWallets(ctx, userID)
+	loc, err := time.LoadLocation(profile.Timezone)
+	if err != nil {
+		loc = time.UTC
+	}
+	now := time.Now().In(loc)
+	nextDate, isToday := ComputeNextExpectedDate(profile.PayDayOfMonth, now)
+	monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, loc)
 
-	var totalSalary, totalAllocated int64
-	_ = s.pool.QueryRow(ctx, `
-		SELECT COALESCE(SUM(amount_kobo), 0)::BIGINT
-		FROM public.salary_deposits WHERE user_id = $1 AND status = 'confirmed'
-	`, userID).Scan(&totalSalary)
+	var (
+		overview          KycOverview
+		wallets           []Wallet
+		totalSalary       int64
+		totalAllocated    int64
+		depositsThisMonth int
+		activeRuleCount   int
+		unreadCount       int
+		splits            []SplitExecution
+		txs               []TransactionView
+		wg                sync.WaitGroup
+	)
 
-	_ = s.pool.QueryRow(ctx, `
-		SELECT COALESCE(SUM(total_allocated_kobo), 0)::BIGINT
-		FROM public.pay_cycles WHERE user_id = $1
-	`, userID).Scan(&totalAllocated)
+	// Fetch independent dashboard sections concurrently to cut round-trip latency.
+	wg.Add(5)
+	go func() {
+		defer wg.Done()
+		overview, _ = kycSvc.GetOverview(ctx, userID)
+	}()
+	go func() {
+		defer wg.Done()
+		wallets, _ = destSvc.ListWallets(ctx, userID)
+	}()
+	go func() {
+		defer wg.Done()
+		_ = s.pool.QueryRow(ctx, `
+			SELECT
+				COALESCE((SELECT SUM(amount_kobo) FROM public.salary_deposits WHERE user_id = $1 AND status = 'confirmed'), 0)::BIGINT,
+				COALESCE((SELECT SUM(total_allocated_kobo) FROM public.pay_cycles WHERE user_id = $1), 0)::BIGINT,
+				(SELECT COUNT(*) FROM public.salary_deposits WHERE user_id = $1 AND status = 'confirmed' AND created_at >= $2)::INT,
+				(SELECT COUNT(*) FROM public.split_rules WHERE user_id = $1 AND status = 'active')::INT,
+				(SELECT COUNT(*) FROM public.notifications WHERE user_id = $1 AND is_read = FALSE)::INT
+		`, userID, monthStart).Scan(&totalSalary, &totalAllocated, &depositsThisMonth, &activeRuleCount, &unreadCount)
+	}()
+	go func() {
+		defer wg.Done()
+		splits, _ = s.ListSplitExecutions(ctx, userID, 5)
+	}()
+	go func() {
+		defer wg.Done()
+		txs, _, _ = s.ListTransactions(ctx, userID, TxFilter{Limit: 8})
+	}()
+	wg.Wait()
 
 	var totalWalletBal int64
 	for _, w := range wallets {
@@ -118,30 +157,7 @@ func (s *LedgerService) GetDashboard(ctx context.Context, userID string, destSvc
 		remainingSalary = overview.SalaryAccount.BalanceKobo
 	}
 
-	loc, err := time.LoadLocation(profile.Timezone)
-	if err != nil {
-		loc = time.UTC
-	}
-	now := time.Now().In(loc)
-	nextDate, isToday := ComputeNextExpectedDate(profile.PayDayOfMonth, now)
-
-	var depositsThisMonth int
-	monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, loc)
-	_ = s.pool.QueryRow(ctx, `
-		SELECT COUNT(*) FROM public.salary_deposits
-		WHERE user_id = $1 AND status = 'confirmed' AND created_at >= $2
-	`, userID, monthStart).Scan(&depositsThisMonth)
-
 	salaryAwaited := (now.Day() >= nextDate.Day() || isToday) && depositsThisMonth == 0
-
-	var activeRuleCount int
-	_ = s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM public.split_rules WHERE user_id = $1 AND status = 'active'`, userID).Scan(&activeRuleCount)
-
-	var unreadCount int
-	_ = s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM public.notifications WHERE user_id = $1 AND is_read = FALSE`, userID).Scan(&unreadCount)
-
-	splits, _ := s.ListSplitExecutions(ctx, userID, 5)
-	txs, _, _ := s.ListTransactions(ctx, userID, TxFilter{Limit: 8})
 
 	return DashboardSummary{
 		SalaryAccount:       overview.SalaryAccount,

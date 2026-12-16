@@ -15,6 +15,10 @@ import { apiRequest } from '../lib/api';
 import type { NotificationItem } from '../types/api';
 import { formatDateTime } from '../lib/format';
 
+// Short in-memory cache to avoid refetching notifications on every route click.
+let notifCache: { userId: string; items: NotificationItem[]; fetchedAt: number } | null = null;
+const NOTIF_TTL_MS = 30_000;
+
 export function PaySplitLogo({ dark = false, iconOnly = false }: { dark?: boolean; iconOnly?: boolean }) {
   return (
     <div className="flex items-center gap-[9px]">
@@ -77,9 +81,20 @@ export function AppLayout({
   }, []);
 
   useEffect(() => {
-    if (!user || user.role === 'admin') return;
+    if (!user || user.role === 'admin') {
+      notifCache = null;
+      return;
+    }
+    if (notifCache && notifCache.userId === user.id && Date.now() - notifCache.fetchedAt < NOTIF_TTL_MS) {
+      setNotifications(notifCache.items);
+      return;
+    }
     apiRequest<{ notifications: NotificationItem[] }>('/api/notifications')
-      .then((res) => setNotifications(res.notifications || []))
+      .then((res) => {
+        const items = res.notifications || [];
+        notifCache = { userId: user.id, items, fetchedAt: Date.now() };
+        setNotifications(items);
+      })
       .catch(() => {});
   }, [user]);
 
@@ -88,9 +103,11 @@ export function AppLayout({
   const markRead = async (id: string) => {
     try {
       await apiRequest(`/api/notifications/${id}/read`, { method: 'POST' });
-      setNotifications((prev) =>
-        prev.map((n) => (id === 'all' || n.id === id ? { ...n, is_read: true } : n)),
-      );
+      setNotifications((prev) => {
+        const next = prev.map((n) => (id === 'all' || n.id === id ? { ...n, is_read: true } : n));
+        if (user) notifCache = { userId: user.id, items: next, fetchedAt: Date.now() };
+        return next;
+      });
     } catch {
       // ignore non-critical notification toggle error
     }

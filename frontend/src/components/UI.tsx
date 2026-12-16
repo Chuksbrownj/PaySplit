@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertCircle, ArrowLeft, CheckCircle2, Clock, Eye, EyeOff, Inbox, Loader2, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle2, Clock, Eye, EyeOff, Inbox, Loader2 } from 'lucide-react';
 
 // Password input with an independent visibility toggle button.
 export function PasswordInput({
@@ -175,41 +175,40 @@ export function SubPageView({
   );
 }
 
-export function Modal({
-  open,
-  onClose,
-  title,
-  children,
-}: {
-  open: boolean;
-  onClose: () => void;
-  title: string;
-  children: React.ReactNode;
-}) {
-  if (!open) return null;
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="modal-title"
-    >
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#E4E4E4] bg-white p-6 shadow-xl">
-        <div className="mb-4 flex items-center justify-between border-b border-[#E4E4E4] pb-3">
-          <h2 id="modal-title" className="text-lg font-semibold text-[#171918]">
-            {title}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="rounded-lg p-1.5 text-[#555653] hover:bg-[#FAF9F6] focus:outline-none focus:ring-2 focus:ring-[#33A7F5]"
-          >
-            <X className="h-5 w-5" />
-          </button>
+// Catch unexpected React render errors and show a recovery screen.
+export class ErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex min-h-screen flex-col items-center justify-center bg-[#FAF9F6] px-6 text-center">
+          <div className="max-w-md rounded-2xl border border-[#E4E4E4] bg-white p-8 shadow-sm">
+            <h1 className="text-lg font-bold text-[#171918]">Something went wrong</h1>
+            <p className="mt-2 text-sm text-[#555653]">
+              An unexpected display error occurred. Your account and balances are safe.
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="mt-5 rounded-xl bg-[#33A7F5] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#2393df]"
+            >
+              Reload Page
+            </button>
+          </div>
         </div>
-        {children}
-      </div>
-    </div>
-  );
+      );
+    }
+    return this.props.children;
+  }
 }
