@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiRequest } from '../lib/api';
-import { useAuth } from '../context/AuthContext';
+import { LOGOUT_REASON_KEY, useAuth } from '../context/AuthContext';
 import type { UserProfile } from '../types/api';
 import { AlertBanner, PasswordInput } from '../components/UI';
 import { PaySplitLogo } from '../components/Layout';
@@ -250,6 +250,15 @@ export function LoginPage({ adminMode = false }: { adminMode?: boolean }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState(() => {
+    try {
+      const msg = sessionStorage.getItem(LOGOUT_REASON_KEY) || '';
+      if (msg) sessionStorage.removeItem(LOGOUT_REASON_KEY);
+      return msg;
+    } catch {
+      return '';
+    }
+  });
   const [loading, setLoading] = useState(false);
 
   // Clear credentials when switching between customer and admin login.
@@ -288,6 +297,7 @@ export function LoginPage({ adminMode = false }: { adminMode?: boolean }) {
       subtitle={adminMode ? 'Sign in to the PaySplit Administrator Console.' : 'Sign in to manage your salary splits and wallets.'}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
+        {notice && <AlertBanner variant="info" message={notice} />}
         {error && <AlertBanner variant="error" message={error} />}
         <div>
           <label htmlFor="login-email" className="mb-1 block text-xs font-medium text-[#171918]">
