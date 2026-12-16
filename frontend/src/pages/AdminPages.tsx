@@ -482,12 +482,103 @@ export function AdminUsersPage() {
   );
 }
 
+// Format audit action keys into readable badges and category styles.
+function formatAuditAction(action: string): { label: string; cls: string; group: string } {
+  const upper = action.toUpperCase();
+  const labels: Record<string, string> = {
+    ADMIN_TEST_PAYIN: 'Admin Test Pay-In',
+    SALARY_PAYIN_RECORDED: 'Salary Deposit',
+    SPLIT_EXECUTED: 'Split Executed',
+    WALLET_TO_SALARY_MOVE: 'Wallet to Salary',
+    WALLET_CREATED: 'Wallet Created',
+    WALLET_UPDATED: 'Wallet Updated',
+    WALLET_DELETED: 'Wallet Deleted',
+    BENEFICIARY_CREATED: 'Beneficiary Added',
+    BENEFICIARY_UPDATED: 'Beneficiary Updated',
+    BENEFICIARY_DELETED: 'Beneficiary Removed',
+    SPLIT_RULE_CREATED: 'Split Rule Created',
+    SPLIT_RULE_UPDATED: 'Split Rule Updated',
+    SPLIT_RULE_DELETED: 'Split Rule Deleted',
+    USER_REGISTERED: 'Account Created',
+    EMAIL_VERIFIED: 'Email Verified',
+    USER_LOGGED_IN: 'Signed In',
+    PASSWORD_CHANGED: 'Password Changed',
+    PASSWORD_RESET_REQUESTED: 'Password Reset Requested',
+    PASSWORD_RESET_COMPLETED: 'Password Reset Completed',
+    PROFILE_UPDATED: 'Profile Updated',
+    NOTIFICATION_PREFS_UPDATED: 'Notifications Updated',
+    MONTHLY_STATEMENT_SENT: 'Monthly Statement Sent',
+    KYC_SUBMITTED: 'KYC Submitted',
+    KYC_APPROVED: 'KYC Approved',
+    KYC_REJECTED: 'KYC Rejected',
+    SALARY_ACCOUNT_PROVISIONED: 'Salary Account Issued',
+  };
+  const label =
+    labels[upper] ||
+    upper
+      .replace(/_/g, ' ')
+      .toLowerCase()
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+
+  if (upper.startsWith('ADMIN_')) {
+    return { label, cls: 'bg-[#EAF6FF] text-[#17415D] border-[#BAE2FD]', group: 'admin' };
+  }
+  if (upper.includes('DELETED') || upper.includes('REJECTED') || upper.includes('FAILED')) {
+    return { label, cls: 'bg-[#F7EDED] text-[#C65948] border-[#ECCACA]', group: 'security' };
+  }
+  if (upper.includes('SALARY') || upper.includes('SPLIT_EXECUTED') || upper.includes('WALLET_TO_SALARY') || upper.includes('STATEMENT')) {
+    return { label, cls: 'bg-[#EEF5F0] text-[#0F9523] border-[#CBE5D1]', group: 'money' };
+  }
+  if (upper.includes('RULE') || upper.includes('WALLET') || upper.includes('BENEFICIARY')) {
+    return { label, cls: 'bg-[#F8FAFC] text-[#334155] border-[#E2E8F0]', group: 'destinations' };
+  }
+  return { label, cls: 'bg-[#FFF5EB] text-[#C86609] border-[#FED7AA]', group: 'security' };
+}
+
+function formatAuditEntity(raw: string): string {
+  const map: Record<string, string> = {
+    pay_cycle: 'Pay Cycle',
+    salary_deposit: 'Salary Deposit',
+    split_rule: 'Split Rule',
+    account: 'Wallet / Account',
+    beneficiary: 'Beneficiary',
+    profile: 'User Profile',
+    kyc_verification: 'Identity Check',
+  };
+  const key = raw.toLowerCase();
+  return map[key] || raw.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) || '—';
+}
+
+// Turn raw audit JSON metadata into clean readable summary tags.
+function formatAuditDetails(raw: string): string[] {
+  if (!raw || raw === '{}') return [];
+  try {
+    const obj = JSON.parse(raw) as Record<string, unknown>;
+    const tags: string[] = [];
+    if (typeof obj.amount_kobo === 'number') tags.push(`Amount: ${formatNaira(obj.amount_kobo)}`);
+    if (typeof obj.allocated_kobo === 'number') tags.push(`Allocated: ${formatNaira(obj.allocated_kobo)}`);
+    if (typeof obj.remainder_kobo === 'number') tags.push(`Remainder: ${formatNaira(obj.remainder_kobo)}`);
+    if (obj.test_run === true || obj.trigger === 'admin_test') tags.push('Sandbox Test');
+    if (typeof obj.month === 'string') tags.push(`Period: ${obj.month}`);
+    if (typeof obj.status === 'string') tags.push(`Status: ${obj.status}`);
+    if (typeof obj.provider === 'string') tags.push(`Provider: ${obj.provider}`);
+    const ref = (obj.provider_reference || obj.reference) as string | undefined;
+    if (typeof ref === 'string' && ref) {
+      tags.push(`Ref: ${ref.length > 20 ? `${ref.slice(0, 18)}…` : ref}`);
+    }
+    return tags;
+  } catch {
+    return [];
+  }
+}
+
 export function AdminTransactionsPage() {
   const [txs, setTxs] = useState<AdminSalaryTxItem[]>([]);
   const [auditLogs, setAuditLogs] = useState<AdminAuditLogItem[]>([]);
   const [view, setView] = useState<'all' | 'tests' | 'audit'>('all');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [auditGroup, setAuditGroup] = useState('all');
   const [loading, setLoading] = useState(true);
   const [selectedRun, setSelectedRun] = useState<SplitExecution | null>(null);
 
@@ -518,10 +609,13 @@ export function AdminTransactionsPage() {
   });
 
   const filteredAuditLogs = auditLogs.filter((log) => {
+    const meta = formatAuditAction(log.action);
+    if (auditGroup !== 'all' && meta.group !== auditGroup) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
     return (
       log.action.toLowerCase().includes(q) ||
+      meta.label.toLowerCase().includes(q) ||
       log.actor_email.toLowerCase().includes(q) ||
       log.actor_name.toLowerCase().includes(q) ||
       log.entity_type.toLowerCase().includes(q)
@@ -605,7 +699,20 @@ export function AdminTransactionsPage() {
                 className="rounded-xl border border-[#D0D5DD] bg-white py-2 pl-9 pr-3.5 text-xs focus:border-[#33A7F5] focus:outline-none"
               />
             </div>
-            {view !== 'audit' && (
+            {view === 'audit' ? (
+              <select
+                aria-label="Filter audit category"
+                value={auditGroup}
+                onChange={(e) => setAuditGroup(e.target.value)}
+                className="rounded-xl border border-[#D0D5DD] bg-white px-3 py-2 text-xs"
+              >
+                <option value="all">All events</option>
+                <option value="money">Money & Splits</option>
+                <option value="admin">Admin Actions</option>
+                <option value="destinations">Rules & Destinations</option>
+                <option value="security">Security & KYC</option>
+              </select>
+            ) : (
               <select
                 aria-label="Filter by split status"
                 value={statusFilter}
@@ -614,7 +721,7 @@ export function AdminTransactionsPage() {
               >
                 <option value="all">All statuses</option>
                 <option value="completed">Completed</option>
-                <option value="partial">Partial</option>
+                <option value="partial">Partially Completed</option>
                 <option value="pending">Pending</option>
                 <option value="failed">Failed</option>
                 <option value="confirmed">Confirmed</option>
@@ -637,26 +744,65 @@ export function AdminTransactionsPage() {
                 <table className="w-full text-left text-sm">
                   <thead>
                     <tr className="border-b border-[#E4E4E4] text-xs text-[#727A90]">
-                      <th className="py-2.5 pr-4">Timestamp</th>
+                      <th className="py-2.5 pr-4">Time</th>
                       <th className="py-2.5 pr-4">Actor</th>
-                      <th className="py-2.5 pr-4">Action</th>
-                      <th className="py-2.5 pr-4">Entity</th>
-                      <th className="py-2.5">Details</th>
+                      <th className="py-2.5 pr-4">Event</th>
+                      <th className="py-2.5 pr-4">Resource</th>
+                      <th className="py-2.5">Summary</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F1F1F1]">
-                    {filteredAuditLogs.map((log) => (
-                      <tr key={log.id}>
-                        <td className="py-3 pr-4 text-xs text-[#727A90] whitespace-nowrap">{formatDateTime(log.created_at)}</td>
-                        <td className="py-3 pr-4">
-                          <p className="text-xs font-semibold">{log.actor_name}</p>
-                          <p className="text-[11px] text-[#727A90]">{log.actor_email} · {log.actor_role}</p>
-                        </td>
-                        <td className="py-3 pr-4 font-mono text-xs font-semibold text-[#17415D]">{log.action}</td>
-                        <td className="py-3 pr-4 text-xs capitalize text-[#555653]">{log.entity_type || '—'}</td>
-                        <td className="py-3 font-mono text-[11px] text-[#727A90] max-w-xs truncate">{log.metadata && log.metadata !== '{}' ? log.metadata : '—'}</td>
-                      </tr>
-                    ))}
+                    {filteredAuditLogs.map((log) => {
+                      const actionMeta = formatAuditAction(log.action);
+                      const details = formatAuditDetails(log.metadata);
+                      const isAdminActor = log.actor_role === 'admin';
+                      return (
+                        <tr key={log.id} className="transition hover:bg-[#FAF9F6]">
+                          <td className="py-3.5 pr-4 text-xs text-[#727A90] whitespace-nowrap">
+                            {formatDateTime(log.created_at)}
+                          </td>
+                          <td className="py-3.5 pr-4">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-semibold text-[#171918]">{log.actor_name}</span>
+                              <span
+                                className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                                  isAdminActor
+                                    ? 'bg-[#EAF6FF] text-[#17415D]'
+                                    : 'bg-[#F1F5F9] text-[#555653]'
+                                }`}
+                              >
+                                {isAdminActor ? 'Admin' : 'User'}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-[11px] text-[#727A90]">{log.actor_email}</p>
+                          </td>
+                          <td className="py-3.5 pr-4 whitespace-nowrap">
+                            <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${actionMeta.cls}`}>
+                              {actionMeta.label}
+                            </span>
+                          </td>
+                          <td className="py-3.5 pr-4 text-xs font-medium text-[#555653] whitespace-nowrap">
+                            {formatAuditEntity(log.entity_type)}
+                          </td>
+                          <td className="py-3.5">
+                            {details.length > 0 ? (
+                              <div className="flex flex-wrap gap-1.5">
+                                {details.map((tag) => (
+                                  <span
+                                    key={tag}
+                                    className="rounded-md bg-[#FAF9F6] border border-[#E4E4E4] px-2 py-0.5 text-[11px] font-medium text-[#555653]"
+                                  >
+                                    {tag}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-xs text-[#727A90]">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
